@@ -25,7 +25,6 @@ class WingboxGeometry:
     stringers: (list, list) #first list is nr of stringer; second is percent of half-span from 0 to 100
     stringer_area: float
     vertical_stiffeners_chordwise_pos: list
-    spar_thicknesses_in_sequence: list
     t_spars: list
 
 WINGBOX_GEOM: Final[WingboxGeometry] = WingboxGeometry(
@@ -40,6 +39,6 @@ WINGBOX_GEOM: Final[WingboxGeometry] = WingboxGeometry(
         [0, 30, 60]
     ),
     stringer_area = 400, #mm^2
-    vertical_stiffeners_chordwise_pos = [0.2,0.4,0.7]
+    vertical_stiffeners_chordwise_pos = [0.2,0.4,0.7],
     t_spars = [5,2,5]
 )

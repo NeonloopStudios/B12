@@ -41,7 +41,7 @@ torsion_data = compute_J_distribution(
     z_rear_top_norm=WINGBOX_GEOM.points[3][1]*dat_to_c,
     z_rear_bot_norm=WINGBOX_GEOM.points[2][1]*dat_to_c,
     G=G,
-    sweep_ea_rad = 25,
+    sweep_ea_rad = AIRCRAFT.WING.sweep_c4_deg*np.pi/180,
 )
 J_stations = torsion_data["J"]       # [m^4]
 GJ_stations = torsion_data["GJ"]     # [N*m^2]
@@ -54,7 +54,7 @@ theta_tot, theta_deg = compute_twist(
     T_stations=T_stations,
     G=G,
     J_func=J_func,
-    sweep_ea_rad=sweep_ea_rad,
+    sweep_ea_rad=AIRCRAFT.WING.sweep_c4_deg*np.pi/180,
 )
 
 # 5. Summary check against WP4.2 rotational stiffness limit (+/- 10 deg)
