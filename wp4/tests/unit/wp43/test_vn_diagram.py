@@ -20,6 +20,7 @@ from wp43.vn_diagram import (
     flap_curve,
     manoeuvre_envelope,
     n_min,
+    point_conditions,
     vn_speeds,
 )
 
@@ -197,7 +198,7 @@ def _has_point(v: np.ndarray, n: np.ndarray, v0: float, n0: float) -> bool:
 def test_clean_envelope_is_closed_float64_and_same_shape() -> None:
     v, n = clean_envelope(HAND, n_points=50)
 
-    assert v.shape == n.shape == (50 + 4 + 49,)
+    assert v.shape == n.shape == (50 + 5 + 49,)
     assert v.dtype == n.dtype == np.float64
     assert (v[0], n[0]) == (0.0, 0.0)
     assert (v[-1], n[-1]) == pytest.approx((0.0, 0.0), abs=1e-12)
@@ -207,6 +208,7 @@ def test_clean_envelope_is_closed_float64_and_same_shape() -> None:
     ("v0", "n0"),
     [
         (V_A_CONSISTENT, 2.5),  # A
+        (120.0, 2.5),  # C
         (150.0, 2.5),  # D
         (150.0, 0.0),  # E
         (120.0, -1.0),  # F
@@ -223,7 +225,7 @@ def test_clean_envelope_follows_stall_parabolas() -> None:
     v, n = clean_envelope(HAND, n_points=200)
 
     upper = slice(0, 200)
-    lower = slice(203, None)
+    lower = slice(204, None)
     assert n[upper] == pytest.approx((v[upper] / 60.0) ** 2, abs=1e-12)
     assert n[lower] == pytest.approx(-((v[lower] / 60.0) ** 2), abs=1e-12)
 
@@ -281,7 +283,53 @@ def test_manoeuvre_envelope_corners_named_and_on_boundary() -> None:
 
     env = manoeuvre_envelope(vs)
 
-    assert [c.name for c in env.corners] == ["A", "D", "E", "F", "H"]
+    assert [c.name for c in env.corners] == ["A", "C", "D", "E", "F", "H"]
     for corner in env.corners:
         assert _has_point(env.v_eas, env.n, corner.v_eas_ms, corner.n)
     assert env.speeds is vs
+
+
+# --- Mach number and lift coefficient at the points ---
+
+
+def test_point_conditions_hand_values_at_cruise_altitude() -> None:
+    # Point C at MTOW: n = 2.5, V = 120 m/s EAS at 35 000 ft.
+    # CL = 2.5 * 26 000 * 9.80665 / (0.5 * 1.225 * 120^2 * 60) = 1.2045
+    # M = 120 / sqrt(0.30988) / 296.54 = 0.7270
+    atm = isa(H_CRUISE_M)
+    vs = vn_speeds(MTOW_KG, MTOW_KG, AREA_M2, CL, SPEEDS, atm)
+
+    points = point_conditions(manoeuvre_envelope(vs), MTOW_KG, AREA_M2, atm)
+
+    c = next(p for p in points if p.name == "C")
+    assert (c.n, c.v_eas_ms) == pytest.approx((2.5, 120.0))
+    assert c.cl == pytest.approx(1.2045, abs=1e-4)
+    assert c.mach == pytest.approx(0.7270, abs=1e-3)
+    assert c.v_tas_ms == pytest.approx(c.mach * atm.speed_of_sound_ms, rel=1e-12)
+
+
+def test_point_conditions_one_per_corner_with_n_signs() -> None:
+    atm = isa(0.0)
+    vs = vn_speeds(MTOW_KG, MTOW_KG, AREA_M2, CL, SPEEDS, atm)
+
+    points = point_conditions(manoeuvre_envelope(vs), MTOW_KG, AREA_M2, atm)
+
+    assert [p.name for p in points] == ["A", "C", "D", "E", "F", "H"]
+    by_name = {p.name: p for p in points}
+    assert by_name["E"].cl == 0.0
+    assert by_name["F"].cl < 0.0 and by_name["H"].cl < 0.0
+    # A and H lie on the stall curves: CL = +CL_max and -CL_max (clean).
+    assert by_name["A"].cl == pytest.approx(CL.cl_max_clean, rel=1e-9)
+    assert by_name["H"].cl == pytest.approx(-CL.cl_max_clean, rel=1e-9)
+
+
+def test_point_conditions_mach_grows_with_altitude_at_same_eas() -> None:
+    vs = vn_speeds(MTOW_KG, MTOW_KG, AREA_M2, CL, SPEEDS, isa(0.0))
+    env = manoeuvre_envelope(vs)
+
+    low = point_conditions(env, MTOW_KG, AREA_M2, isa(0.0))
+    high = point_conditions(env, MTOW_KG, AREA_M2, isa(H_CRUISE_M))
+
+    for p_low, p_high in zip(low, high):
+        assert p_high.mach > p_low.mach
+        assert p_high.cl == p_low.cl

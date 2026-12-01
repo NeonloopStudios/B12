@@ -141,7 +141,7 @@ class CornerPoint:
     """A named corner of the envelope; the corners are the critical load cases.
 
     Attributes:
-        name: Point label (A, D, E, F, H).
+        name: Point label (A, C, D, E, F, H).
         v_eas_ms: Speed, EAS [m/s].
         n: Load factor [-].
     """
@@ -161,7 +161,7 @@ class VnEnvelope:
         n: Clean envelope load factors, same shape as v_eas [-].
         v_flap: Flaps-down curve speeds [m/s].
         n_flap: Flaps-down curve load factors, same shape as v_flap [-].
-        corners: Corner points A, D, E, F, H.
+        corners: Corner points A, C, D, E, F, H.
     """
 
     speeds: VnSpeeds
@@ -187,16 +187,18 @@ def _points(*pairs: tuple[float, float]) -> tuple[FloatArray, FloatArray]:
 
 
 def corner_points(vs: VnSpeeds) -> tuple[CornerPoint, ...]:
-    """Corners of the clean envelope (A, D, E, F, H).
+    """Points of the clean envelope (A, C, D, E, F, H).
 
     Args:
         vs: The diagram speeds.
 
     Returns:
-        A (V_A, n_max), D (V_D, n_max), E (V_D, 0), F (V_C, -1), H (V_S1, -1).
+        A (V_A, n_max), C (V_C, n_max), D (V_D, n_max), E (V_D, 0),
+        F (V_C, -1), H (V_S1, -1).
     """
     return (
         CornerPoint("A", vs.v_a, vs.n_max),
+        CornerPoint("C", vs.v_c, vs.n_max),
         CornerPoint("D", vs.v_d, vs.n_max),
         CornerPoint("E", vs.v_d, 0.0),
         CornerPoint("F", vs.v_c, N_MIN),
@@ -209,7 +211,7 @@ def clean_envelope(
 ) -> tuple[FloatArray, FloatArray]:
     """Clean (flaps retracted) envelope as a closed polygon from the origin.
 
-    Origin -> n = (V / V_S1)^2 up to n_max -> A -> D -> E -> F -> H ->
+    Origin -> n = (V / V_S1)^2 up to n_max -> A -> C -> D -> E -> F -> H ->
     n = -(V / V_S1)^2 back to the origin.
 
     Args:
@@ -229,7 +231,8 @@ def clean_envelope(
         )
     v_up, n_up = _parabola(vs.v_s1, 0.0, v_stall_n_max, 1.0, n_points)
     v_mid, n_mid = _points(
-        (vs.v_d, vs.n_max), (vs.v_d, 0.0), (vs.v_c, N_MIN), (vs.v_s1, N_MIN)
+        (vs.v_c, vs.n_max), (vs.v_d, vs.n_max), (vs.v_d, 0.0), (vs.v_c, N_MIN),
+        (vs.v_s1, N_MIN),
     )
     v_down, n_down = _parabola(vs.v_s1, vs.v_s1, 0.0, -1.0, n_points)
     v_all = np.concatenate((v_up, v_mid, v_down[1:]))
@@ -287,4 +290,55 @@ def manoeuvre_envelope(vs: VnSpeeds, n_points: int = N_CURVE_POINTS) -> VnEnvelo
     return VnEnvelope(
         speeds=vs, v_eas=v_eas, n=n, v_flap=v_flap, n_flap=n_flap,
         corners=corner_points(vs),
+    )
+
+
+# --- flight condition at each point ---
+
+
+@dataclass(frozen=True)
+class PointCondition:
+    """Flight condition at one point of a V-n diagram.
+
+    Attributes:
+        name: Point label (A, C, D, E, F, H).
+        v_eas_ms: Speed, EAS [m/s].
+        v_tas_ms: Speed, TAS [m/s].
+        n: Load factor [-].
+        mach: Mach number [-].
+        cl: Aircraft lift coefficient, n m g0 / (0.5 rho0 V_EAS^2 S) [-].
+    """
+
+    name: str
+    v_eas_ms: float
+    v_tas_ms: float
+    n: float
+    mach: float
+    cl: float
+
+
+def point_conditions(
+    env: VnEnvelope, mass_kg: float, area_m2: float, atm: AtmosphereState
+) -> tuple[PointCondition, ...]:
+    """Mach number and lift coefficient at every corner point of a diagram.
+
+    Args:
+        env: The envelope (its corner points).
+        mass_kg: Mass of the diagram [kg].
+        area_m2: Wing reference area S [m^2].
+        atm: Atmosphere state at the diagram altitude.
+
+    Returns:
+        One condition per corner point, in the order of env.corners.
+    """
+    return tuple(
+        PointCondition(
+            name=c.name,
+            v_eas_ms=c.v_eas_ms,
+            v_tas_ms=sp.tas_from_eas(c.v_eas_ms, atm),
+            n=c.n,
+            mach=sp.mach_from_eas(c.v_eas_ms, atm),
+            cl=sp.lift_coefficient(mass_kg, c.n, c.v_eas_ms, area_m2),
+        )
+        for c in env.corners
     )
