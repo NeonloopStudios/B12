@@ -162,8 +162,6 @@ def compute_J_distribution(
     chord_func: Callable[[float], float],
     x_spars_norm: Sequence[float],
     t_spars: Sequence[float],
-    spar_t: float,
-    spar_loc: tuple,
     t_top: Union[float, Sequence[float]],
     t_bot: Union[float, Sequence[float]],
     z_front_top_norm: float,
@@ -196,14 +194,6 @@ def compute_J_distribution(
     G : float
         Material shear modulus [Pa] (passed in by caller from configs/material.py).
     """
-    # Append spar positions and thickness
-    x_spars_norm.insert(0, spar_loc[0])
-    x_spars_norm.insert(x_spars_norm.count-1, spar_loc[1])
-    t_spars.insert(0, spar_t)
-    t_spars.insert(t_spars.count-1, spar_t)
-    print(f"v_loc: {x_spars_norm}")
-    print(f"v_t: {t_spars}")
-    
     # Convert spanwise stations to a 1D float NumPy array
     y_arr = np.asarray(y_stations, dtype=float)
 

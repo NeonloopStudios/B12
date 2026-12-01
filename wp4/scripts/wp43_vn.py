@@ -4,14 +4,16 @@
 """WP4.3: (V_EAS-n) manoeuvre diagrams.
 
 One diagram per mass (MTOM, MZFM, OEM) and altitude (configs/wp43/settings.py).
-Masses and wing area from configs/aircraft.py. Writes one PDF per diagram to
-wp4/out/wp43/.
+Masses and wing area from configs/aircraft.py. Writes one PDF per diagram and
+vn_points.csv (Mach number and lift coefficient at points A, C, D, E, F, H of
+every diagram) to wp4/out/wp43/.
 
     python wp4/scripts/wp43_vn.py
 """
 
 from __future__ import annotations
 
+import csv
 import logging
 import sys
 from pathlib import Path
@@ -27,7 +29,12 @@ sys.path[:0] = [str(_WP4_DIR), str(_WP4_DIR / "src")]
 from configs.aircraft import MASSES, WING  # noqa: E402
 from configs.wp43 import settings  # noqa: E402
 from wp43.atmosphere import isa  # noqa: E402
-from wp43.vn_diagram import VnEnvelope, manoeuvre_envelope, vn_speeds  # noqa: E402
+from wp43.vn_diagram import (  # noqa: E402
+    VnEnvelope,
+    manoeuvre_envelope,
+    point_conditions,
+    vn_speeds,
+)
 
 logger = logging.getLogger("wp43_vn")
 
@@ -77,27 +84,48 @@ def plot_vn(env: VnEnvelope, title: str, path: Path) -> None:
     plt.close(fig)
 
 
+POINTS_HEADER = (
+    "mass", "mass_kg", "altitude_m", "point", "n", "v_eas_ms", "v_tas_ms", "mach",
+    "cl",
+)
+
+
 def main() -> None:
-    """Plot the V-n diagram of every mass and altitude."""
+    """Plot the V-n diagram of every mass and altitude; tabulate M and CL."""
     logging.basicConfig(
         level=logging.INFO, format="%(levelname)s %(name)s: %(message)s"
     )
     settings.OUT_DIR.mkdir(parents=True, exist_ok=True)
     masses = {"mtom": MASSES.mtom_kg, "mzfm": MASSES.mzfm_kg, "oem": MASSES.oem_kg}
+    rows: list[list[str]] = []
     for name, mass_kg in masses.items():
         for altitude_m in settings.ALTITUDES_M:
+            atm = isa(altitude_m)
             vs = vn_speeds(
                 mass_kg, MASSES.mtom_kg, WING.area_m2, settings.CL, settings.SPEEDS,
-                isa(altitude_m),
+                atm,
             )
             title = f"{name.upper()} ({mass_kg:.0f} kg), h = {altitude_m:.0f} m"
             path = settings.OUT_DIR / f"vn_{name}_{altitude_m:.0f}m.pdf"
             env = manoeuvre_envelope(vs)
             plot_vn(env, title, path)
-            corners = ", ".join(
-                f"{c.name} ({c.v_eas_ms:.1f} m/s, {c.n:+.2f})" for c in env.corners
-            )
-            logger.info("wrote %s: %s", path, corners)
+            logger.info("wrote %s", path)
+            for p in point_conditions(env, mass_kg, WING.area_m2, atm):
+                rows.append([
+                    name.upper(), f"{mass_kg:.0f}", f"{altitude_m:.0f}", p.name,
+                    f"{p.n:.3f}", f"{p.v_eas_ms:.2f}", f"{p.v_tas_ms:.2f}",
+                    f"{p.mach:.3f}", f"{p.cl:.4f}",
+                ])
+                logger.info(
+                    "  %s: n = %+.2f, V_EAS = %6.1f m/s, M = %.3f, CL = %+.3f",
+                    p.name, p.n, p.v_eas_ms, p.mach, p.cl,
+                )
+    points_path = settings.OUT_DIR / "vn_points.csv"
+    with points_path.open("w", newline="") as f:
+        out = csv.writer(f)
+        out.writerow(POINTS_HEADER)
+        out.writerows(rows)
+    logger.info("wrote %s", points_path)
 
 
 if __name__ == "__main__":

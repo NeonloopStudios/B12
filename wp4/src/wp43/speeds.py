@@ -192,6 +192,46 @@ def stall_speed_flaps_landing(
     return stall_speed_eas(mass_kg, cl.cl_max_landing, area_m2)
 
 
+def lift_coefficient(
+    mass_kg: float, n: float, v_eas_ms: float, area_m2: float
+) -> float:
+    """Aircraft lift coefficient CL = n m g0 / (0.5 rho0 V_EAS^2 S).
+
+    With EAS the dynamic pressure is 0.5 rho0 V_EAS^2 at any altitude.
+
+    Args:
+        mass_kg: Aircraft mass [kg].
+        n: Load factor [-]; negative for a push-over.
+        v_eas_ms: Equivalent airspeed [m/s].
+        area_m2: Wing reference area S [m^2].
+
+    Returns:
+        CL [-], with the sign of n.
+
+    Raises:
+        ValueError: If mass, speed or area is not positive or is NaN.
+    """
+    for name, value in (
+        ("mass_kg", mass_kg), ("v_eas_ms", v_eas_ms), ("area_m2", area_m2)
+    ):
+        if not value > 0.0:
+            raise ValueError(f"{name} must be > 0, got {value}")
+    return n * mass_kg * ISA_G0 / (0.5 * ISA_RHO0_KG_M3 * v_eas_ms**2 * area_m2)
+
+
+def mach_from_eas(v_eas_ms: float, atm: AtmosphereState) -> float:
+    """Mach number from equivalent airspeed, M = V_EAS / (sqrt(sigma) a).
+
+    Args:
+        v_eas_ms: Equivalent airspeed [m/s].
+        atm: Atmosphere state at the flight altitude.
+
+    Returns:
+        Mach number [-].
+    """
+    return tas_from_eas(v_eas_ms, atm) / atm.speed_of_sound_ms
+
+
 # --- V_A: flaps retracted ---
 
 

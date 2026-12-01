@@ -209,3 +209,43 @@ def test_design_wing_flap_speed_is_at_least_each_minimum() -> None:
     assert v_f >= 1.7 * sp.stall_speed_flaps_takeoff(26_000.0, 60.0, CL)
     assert v_f >= 1.9 * sp.stall_speed_flaps_approach(26_000.0, 60.0, CL)
     assert v_f >= 2.0 * sp.stall_speed_flaps_landing(26_000.0, 60.0, CL)
+
+
+# --- lift coefficient and Mach number ---
+
+
+def test_lift_coefficient_matches_hand_value() -> None:
+    # 2.5 * 26 000 * 9.80665 / (0.5 * 1.225 * 120^2 * 60) = 1.2045
+    assert sp.lift_coefficient(26_000.0, 2.5, 120.0, 60.0) == pytest.approx(
+        1.2045, abs=1e-4
+    )
+
+
+def test_lift_coefficient_at_stall_speed_is_cl_max() -> None:
+    v_s = sp.stall_speed_eas(21_700.0, 1.63, 57.0, n=2.2)
+
+    assert sp.lift_coefficient(21_700.0, 2.2, v_s, 57.0) == pytest.approx(
+        1.63, rel=1e-12
+    )
+
+
+def test_lift_coefficient_negative_n_gives_negative_cl() -> None:
+    assert sp.lift_coefficient(21_700.0, -1.0, 90.0, 57.0) < 0.0
+
+
+@pytest.mark.parametrize("name", ["mass_kg", "v_eas_ms", "area_m2"])
+@pytest.mark.parametrize("bad", [0.0, -2.0, math.nan])
+def test_lift_coefficient_invalid_input_raises(name: str, bad: float) -> None:
+    kwargs = {"mass_kg": 21_700.0, "n": 2.5, "v_eas_ms": 90.0, "area_m2": 57.0}
+    kwargs[name] = bad
+
+    with pytest.raises(ValueError, match=name):
+        sp.lift_coefficient(**kwargs)
+
+
+def test_mach_from_eas_inverts_eas_from_mach() -> None:
+    atm = isa(H_CRUISE_M)
+
+    assert sp.mach_from_eas(sp.eas_from_mach(0.74, atm), atm) == pytest.approx(
+        0.74, rel=1e-12
+    )
