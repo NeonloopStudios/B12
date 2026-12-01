@@ -22,7 +22,7 @@ from src.wp42.torsional_displacement import (
 # 1. Load spanwise stations and torque distribution from WP4.1 CSV first
 #    (must run before compute_J_distribution so y_stations is defined)
 OUT_DIR = "out"  # change to "output" if needed
-LOAD_CASE = "LC-1"
+LOAD_CASE = "LC-2"
 csv_path = _WP4_DIR / OUT_DIR / "wp41" / LOAD_CASE / "torque.csv"
 y_stations, t_prime_stations, T_stations, case_meta = load_torque_csv(csv_path)
 
@@ -35,9 +35,9 @@ torsion_data = compute_J_distribution(
     y_stations=y_stations,
     chord_func=chord,
     x_spars_norm=[WINGBOX_GEOM.points[0][0], *WINGBOX_GEOM.vertical_stiffeners_chordwise_pos, WINGBOX_GEOM.points[2][0]],
-    t_spars=[WINGBOX_GEOM.spar_thickness, *WINGBOX_GEOM.vertical_stiffeners_thickness, WINGBOX_GEOM.spar_thickness],
-    t_top=WINGBOX_GEOM.skin_thickness,
-    t_bot=WINGBOX_GEOM.skin_thickness,
+    t_spars=[t * 1e-3 for t in [WINGBOX_GEOM.spar_thickness, *WINGBOX_GEOM.vertical_stiffeners_thickness, WINGBOX_GEOM.spar_thickness]],
+    t_top=WINGBOX_GEOM.skin_thickness * 1e-3,
+    t_bot=WINGBOX_GEOM.skin_thickness * 1e-3,
     z_front_top_norm=WINGBOX_GEOM.points[0][1] * dat_to_c,
     z_front_bot_norm=WINGBOX_GEOM.points[1][1] * dat_to_c,
     z_rear_top_norm=WINGBOX_GEOM.points[3][1] * dat_to_c,
