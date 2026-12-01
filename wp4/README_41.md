@@ -135,8 +135,8 @@ The rows below are the full list of inputs, not one dataclass.
 The reader allows `f_sc` equal to the centroid of the wing box.
 WP4.2 computes that centroid. Until then, `f_sc` is an input.
 Every value is read from the config. No script has a default.
-`f_sc` is `None` in `torsion.py` until WP4.2 gives it. The torsion script then stops and names WP4.2.
-`h_thrust_m` is 0.8 m, the axis height below the chord line from `wp3/configs/vsp_model.yaml`. It is not yet the height below the centroid.
+`f_sc` is `0.4337186` in `torsion.py`, from `wp42.centroid.centroid_quad` with `configs/wp42/wingbox.py`. If set to `None`, the torsion script stops and names WP4.2.
+`h_thrust_m` is `0.8110 m`, the thrust line height below the wing box centroid (`0.8 m` below the local chord line from `wp3/configs/vsp_model.yaml`, plus `0.0110 m` centroid height above the chord line at `y = 4.4 m`).
 
 ---
 
@@ -278,7 +278,7 @@ This holds when the tail load is zero (A-1). The script fails with the two value
 wp4/
 ├── configs/wp41/
 │   ├── settings.py        VSPAERO Mach grid, stations, tolerances, files
-│   ├── load_cases.py      frozen dataclass LoadCase, LOAD_CASES (empty until WP4.3)
+│   ├── load_cases.py      frozen dataclass LoadCase, LOAD_CASES (critical cases from WP4.3)
 │   ├── torsion.py         frozen dataclass TorsionInputs (f_sc, h_thrust_m)
 │   └── weight.py          frozen dataclass WeightInputs (f_fuel, engine installation)
 ├── scripts/

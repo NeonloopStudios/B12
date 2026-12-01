@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Kajetan R. Gulaj
 # Created: 2026-11-19
-"""Inputs of the WP4.1 torsion script that WP4.2 will replace.
+"""Wing box axis inputs for the WP4.1 torsion script (values from WP4.2).
 
 The shear centre is taken at the centroid of the wing box (reader, WP4.1;
 assumption A-6 of README_41). WP4.2 computes that centroid.
@@ -48,7 +48,7 @@ class TorsionInputs:
 
 
 # f_sc: x/c of the area centroid of the wing box (spars at 0.2 c and 0.7 c),
-# from wp42.centroid.centroid_wingbox with configs/wp42/wingbox.py: 0.43371858.
+# from wp42.centroid.centroid_quad with configs/wp42/wingbox.py: 0.43371858.
 # The reader allows the shear centre at the centroid (assumption A-6).
 # h_thrust_m: the engine axis is 0.8 m below the local chord line at y = 4.4 m
 # (wp3/configs/vsp_model.yaml, nacelle_position.axis_below_chord_m). WP4.2
