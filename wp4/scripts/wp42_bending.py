@@ -25,7 +25,6 @@ from configs.paths import OUT_DIR
 
 span = m.sqrt(WING.aspect_ratio * WING.area_m2)
 E = AL2024_T81.youngs_modulus_pa
-moment_path = Path(__file__).resolve().parents[1] / "out" / "wp41" / "internal_moment_distribution.txt"  
 
 ctr_out = centroid.centroid_quad(
     points = WINGBOX_GEOM.points,
@@ -50,37 +49,46 @@ def load_moment(path):
     data = np.loadtxt(path, comments="#")
     return (data[:,0], data[:,1])
 
-b_station = load_moment(moment_path)[0] #m, half-span position
-m_station = load_moment(moment_path)[1] #internal moment, half-span direction
-v = [float] * b_station.size #vertical wing displacement at a given half-span position
-v[0] = 0
-theta = [float] * b_station.size #slope of the wing at a given half-span position
-theta[0] = 0
+def displacement(filename: str):
+    """
+    Filename is for a file in out/wp41 and without the extension.
+    """
+    moment_path = Path(__file__).resolve().parents[1] / "out" / "wp41" / (filename + ".txt")
+    b_station = load_moment(moment_path)[0] #m, half-span position
+    m_station = load_moment(moment_path)[1] #internal moment, half-span direction
+    v = [float] * b_station.size #vertical wing displacement at a given half-span position
+    v[0] = 0
+    theta = [float] * b_station.size #slope of the wing at a given half-span position
+    theta[0] = 0
 
-for i in range(b_station.size - 1):
-    y0, y1 = b_station[i], b_station[i + 1]
+    for i in range(b_station.size - 1):
+        y0, y1 = b_station[i], b_station[i + 1]
 
-    #slope change
-    dtheta, _ = sp.integrate.quad(
-        lambda y: bending_displacement.M_x(y, b_station, m_station * WINGBOX_GEOM.safety_factor) / (E * I_xx(y)),
-        y0,
-        y1,
-    )
-    theta[i+1] = theta[i] + dtheta
+        #slope change
+        dtheta, _ = sp.integrate.quad(
+            lambda y: bending_displacement.M_x(y, b_station, m_station * WINGBOX_GEOM.safety_factor) / (E * I_xx(y)),
+            y0,
+            y1,
+        )
+        theta[i+1] = theta[i] + dtheta
 
-    #beam rise
-    dv, _ = sp.integrate.quad(
-        lambda y: theta[i] + (theta[i+1] - theta[i]) * ((y - y0) / (y1 - y0)),
-        y0,
-        y1,
-    )
+        #beam rise
+        dv, _ = sp.integrate.quad(
+            lambda y: theta[i] + (theta[i+1] - theta[i]) * ((y - y0) / (y1 - y0)),
+            y0,
+            y1,
+        )
 
-    v[i+1] = v[i] - dv
+        v[i+1] = v[i] - dv
 
-print(f"v_tip {v[b_station.size-1]}")
-print(f"theta_tip {theta[b_station.size-1]}")
+    v_tip = v[b_station.size-1]
+    print(f"Input internal moment: " + filename + ".txt")
+    print(f"v_tip {round(v_tip, 2)} m, {round(100 * abs(v_tip) / span, 2)}% of wingspan")
+    print(f"theta_tip {round(theta[b_station.size-1], 2)} rad")
 
-fig = bending_figures.bending_plot(b_station, m_station, I_xx, v)
-path = OUT_DIR / "wp42" / "bending_plot.pdf"
-fig.savefig(path)
-plt.show()
+    fig = bending_figures.bending_plot(b_station, m_station, I_xx, v)
+    path = OUT_DIR / "wp42" / ("bending_plot_" + filename + ".pdf")
+    fig.savefig(path)
+    plt.show()
+
+displacement("internal_moment_distribution")
