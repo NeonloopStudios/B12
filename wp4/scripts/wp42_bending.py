@@ -92,3 +92,4 @@ def displacement(filename: str):
     plt.show()
 
 displacement("internal_moment_distribution")
+print(WINGBOX_GEOM.t_spar[0])
