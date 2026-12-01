@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Luca Paraschiv
 # Created: 2026-11-19
-"""WP4.2: bending and torsional stiffness calculations from a given wing geometry."""
+"""WP4.2: bending stiffness and displacement calculations from a given wing geometry."""
 
 import math as m
 import numpy as np
@@ -49,13 +49,12 @@ def load_moment(path):
     data = np.loadtxt(path, comments="#")
     return (data[:,0], data[:,1])
 
-def displacement(filename: str):
+def displacement(path: Path, name: str):
     """
     Filename is for a file in out/wp41 and without the extension.
     """
-    moment_path = Path(__file__).resolve().parents[1] / "out" / "wp41" / (filename + ".txt")
-    b_station = load_moment(moment_path)[0] #m, half-span position
-    m_station = load_moment(moment_path)[1] #internal moment, half-span direction
+    b_station = load_moment(path)[0] #m, half-span position
+    m_station = load_moment(path)[1] #internal moment, half-span direction
     v = [float] * b_station.size #vertical wing displacement at a given half-span position
     v[0] = 0
     theta = [float] * b_station.size #slope of the wing at a given half-span position
@@ -82,14 +81,16 @@ def displacement(filename: str):
         v[i+1] = v[i] - dv
 
     v_tip = v[b_station.size-1]
-    print(f"Input internal moment: " + filename + ".txt")
+    print(f"Input internal moment: " + name)
     print(f"v_tip {round(v_tip, 2)} m, {round(100 * abs(v_tip) / span, 2)}% of wingspan")
     print(f"theta_tip {round(theta[b_station.size-1], 2)} rad")
 
     fig = bending_figures.bending_plot(b_station, m_station, I_xx, v)
-    path = OUT_DIR / "wp42" / ("bending_plot_" + filename + ".pdf")
+    path = OUT_DIR / "wp42" / ("bending_plot_" + name + ".pdf")
     fig.savefig(path)
     plt.show()
 
-displacement("internal_moment_distribution")
-print(WINGBOX_GEOM.t_spar[0])
+path_pos = Path(__file__).resolve().parents[1] / "out" / "wp41" / "bending" / "worst_positive.txt"
+path_neg = Path(__file__).resolve().parents[1] / "out" / "wp41" / "bending" / "worst_negative.txt"
+displacement(path_pos, "worst_positive")
+displacement(path_neg, "worst_negative")
