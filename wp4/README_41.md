@@ -187,22 +187,22 @@ All loads are at `n = 1`. The torsion and shear scripts multiply them by `n`.
 
 **Distributions** (`η = 2y/b`):
 
-- Structure: `w'_str(y) = 0`. The wing structure weight is neglected (assumption A-7).
+- Structure, from the centreline to the tip: `w'_str(y) = (W_wing/2) c(y)² / ∫_0^{b/2} c² dy`, with `W_wing = g × wing_kg` (`MASSES.wing_kg = 3 052.14 kg` from WP3 Class II). Evaluated on the global stations so `2 ∫ w'_str dy = W_wing` exactly.
 - Fuel, from the fuselage side to the tip: `w'_fuel(y) = (W_fuel/2) c(y)² / ∫_{y_f}^{b/2} c² dy`, with `y_f = d_fus / 2` (`weight_distrubution.py`).
 - Inside the fuselage, `w'_fuel(y) = 0`.
 - The box area ratio `A_nd` is constant for one airfoil, so it cancels.
 
 The sketch of the design gives the reason: the box area is `A = A_nd c²`.
-Fuel mass per unit span follows the box area. The fuel weight is the weight of the mass case (`case_weights`).
+Both wing structural mass and fuel mass per unit span follow the box area. The fuel weight is the weight of the mass case (`case_weights`).
 The formula is evaluated on the global stations. The fuel table is then scaled so that `2 ∫ w'_fuel dy = W_fuel` exactly. The scale factor must be within `WEIGHT_CHECK_TOLERANCE` of 1.
 
 **Point loads:** one row for the engines of one half-wing. The weight is `W_engine = g × engine_installed_kg × engine_count / 2`. Thrust is not a weight and is added in scripts 3 and 4.
 The engine centre of gravity is ahead of the shear centre by `d = f_sc c(y_e) + x_inlet − k l_n`:
 `c(y_e)` is the chord at the engine, `x_inlet` the inlet plane ahead of the leading edge, `l_n` the nacelle length and `k` the centre of gravity position as a fraction of `l_n` (assumption A-12).
 
-**Fuselage group:** `W_fus = W_oew − 2 W_engine` plus `W_mpw`. The wing structure weight is part of `W_oew` and is not applied to the wing (A-7). It acts at the centreline. It is not in the CSV. It is the reaction in the equilibrium check of script 4.
+**Fuselage group:** `W_fus = W_oew − 2 W_engine − W_wing` plus `W_mpw`. Both the wing structure and the engines are part of `W_oew` and act on the wing, so they are subtracted from the fuselage group. `W_fus` acts at the centreline. It is not in the CSV. It is the reaction in the equilibrium check of script 4.
 
-**Output `weight.csv`:** columns `y_m, chord_m, w_str_npm, w_fuel_npm, f_str, f_fuel`. `w_str_npm` is zero and `f_str` equals `f_fuel`. The columns stay for the contract.
+**Output `weight.csv`:** columns `y_m, chord_m, w_str_npm, w_fuel_npm, f_str, f_fuel`. `f_str` and `f_fuel` both equal `f_sc` (A-11).
 **Output `point_loads.csv`:** columns `name, y_m, w_n, d_ahead_of_sc_m`.
 `weight.csv` carries `# schema: wp41.weight.v1`. `point_loads.csv` carries `# schema: wp41.point_loads.v1`. Both carry `# case: <name>`.
 
@@ -275,7 +275,7 @@ With thrust 0 (A-13), `M_j = 0`: the engine gives only `F_j`.
 **Integration:** `S_z(y)` and `M_x(y)` follow from section 3, with `integrate.integral_from_tip` as in script 3.
 The knots are the global stations and the engine station. The engine station appears twice: inboard (with `F_j`) and outboard.
 
-**Equilibrium check:** the root shear `S_z(0)` equals `− n W_fus / 2` (the fuselage group pulls down, the wing resultant points up), with `W_fus = W − W_fuel − 2 W_engine`.
+**Equilibrium check:** the root shear `S_z(0)` equals `− n W_fus / 2` (the fuselage group pulls down, the wing resultant points up), with `W_fus = W − W_str − W_fuel − 2 W_engine`.
 This holds when the tail load is zero (A-1). The script fails with the two values if the relative difference is above `EQUILIBRIUM_TOLERANCE`.
 
 **Cross-check:** the script integrates every case a second time with `tip_integral` (kept from the first version of the script): the net load from the tip to each station, twice, then the engine inboard of `y_e`. It fails if `S` or `M` differs from `internal_loads` by more than `CROSS_CHECK_TOLERANCE` (0.1 %) of the root value.
@@ -342,7 +342,7 @@ Test values are general, not round. Each module has a test with a known exact an
 | `aero_interp.py` | Exact at the Mach nodes. Prandtl-Glauert data between nodes within 0.1 %. Exactly linear in α, also outside 0°–10°. Zero at the tip. |
 | `torsion.py` | Constant `N'` with `f_sc ≠ 1/4`: `τ = N' (f_sc − 1/4) c (L − y)` for constant chord. Sign flips with `f_sc < 1/4`. |
 | `lift_distribution.py` | `s = 0` returns the α = 0° table. `s = 1` returns the α = 10° table. A value in between uses the linear closed form. `n < 0` sets `extrapolated`. `2 ∫ N' dy = n W`. Round trip to `lift.csv`. |
-| `weight.py` | The fuel integral equals `W_fuel/2`. Fuel is zero inside the fuselage and follows `c²`. The structure column is zero. Hand value of the engine offset. |
+| `weight.py` | The structure integral equals `W_wing/2` and follows `c²` across `[0, b/2]`. The fuel integral equals `W_fuel/2`, is zero inside the fuselage and follows `c²`. Hand value of the engine offset. |
 | `contracts.py` | Round trip `to_csv` / `from_csv` is bitwise equal. A wrong schema line or column name raises. `read_vn_points` rejects wrong columns, unknown masses and non-numbers. |
 | import guard | No module in `wp41` imports `wp2`, `wp3`, `wp42` or `wp43`. |
 
@@ -362,8 +362,8 @@ Each entry has the assumption, the result, and the validity.
 | A-4 | `CL` is linear in `α`. | Two angles of attack give any `CL_d` (reader, Appendix B). | The fixed-wake VSPAERO solution is nearly linear. Direct runs at the same `α`: `CL` −0.7 % at 4°, +0.8 % at 13.8°, +0.35 % at −26.8°. The lift total is set to `n W` anyway; the lift centroid, which drives the bending, moves by 0.2–0.3 % between 4° and 14° and by 1 % at −27° (bending at the H points about 1 % low). Cases outside α = 0° to 10° are flagged. |
 | A-5 | The wing is equivalent to a straight unswept wing. Dihedral is ignored. | Reader, Appendix A.3. Chord fractions replace `x` coordinates. The root kink is not modelled. | Accepted by the reader. The torque at the root is under-estimated and the bending moment is over-estimated (reader, Appendix A.2). |
 | A-6 | The shear centre is at the box centroid, at the constant chord fraction `f_sc`. | One value for the whole span. | The centroid varies with `y` in WP4.2. Replace `f_sc` after WP4.2. |
-| A-7 | The wing structure weight is neglected. The fuel per unit span scales with `c²`. All fuel is in the wing tank. | `w'_str = 0`. Section 6 formulas. | Conservative for shear and bending: the structure weight relieves the wing loading. For the torque it has no effect, because `f_str = f_sc`. |
-| A-11 | The fuel acts at the centroid of the wing box (`f_fuel = f_sc`). | The fuel gives no torque. | True for the fuel, which fills the box. |
+| A-7 | Both wing structural mass (`W_wing`, WP3 Class II) and fuel mass per unit span scale with `c²`. Structure spans `[0, b/2]`; all fuel is in the wing tank on `[y_f, b/2]`. | Section 6 formulas for `w'_str` and `w'_fuel`. | Structurally tapers with box cross-section area (`c²`), giving realistic ~11 % root bending relief without coupling WP4.1 to WP4.2 thicknesses. |
+| A-11 | Both wing structure and fuel act at the centroid of the wing box (`f_str = f_fuel = f_sc`). | Neither structure nor fuel gives torque. | Holds for fuel filling the box and approximates primary box structure centred on the wing box centroid. |
 | A-12 | The engine centre of gravity is 48 % of the nacelle length behind the inlet. It follows from the position in the WP3 report, read by eye from the drawing. | Sets the engine arm `d`. | The report does not define the frame origin. The engine term of the torque changes in proportion to `d`. |
 | A-8 | The engine, its pylon and its thrust act at one span station. The thrust line is at `h_thrust` below the shear centre. | Point loads in scripts 3 and 4. | Reader, Appendix A.3 gives the thrust direction. |
 | A-9 | The axial force is not computed. | No axial force diagram. | The reader lists the axial force in deliverable (a). The report states that this design omits it. |

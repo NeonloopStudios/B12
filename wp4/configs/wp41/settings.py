@@ -209,8 +209,9 @@ VN_MACH_TOLERANCE: Final[float] = 2.0e-3
 VN_CL_TOLERANCE: Final[float] = 2.0e-3
 VN_MASS_TOLERANCE_KG: Final[float] = 1.0
 # Root shear against -n W_fus / 2, as a fraction of n W_fus / 2. The lift
-# integral is within LIFT_CHECK_TOLERANCE of n W, and W_fus is about 75 % of W.
-EQUILIBRIUM_TOLERANCE: Final[float] = 0.015
+# integral is within LIFT_CHECK_TOLERANCE of n W, and W_fus is at least ~56 %
+# of W (at OEM with wing structure and engines removed from the fuselage group).
+EQUILIBRIUM_TOLERANCE: Final[float] = 0.02
 # Largest allowed difference between the tip_integral cross-check and
 # wp41.internal_loads, as a fraction of the root value. Both use the trapezoid
 # rule on the same stations; only the engine knot differs.

@@ -21,6 +21,7 @@ from wp41.contracts import PointLoads, WeightTable
 from wp41.weight import (
     engine_ahead_of_centroid,
     fuel_per_span,
+    structure_per_span,
     weight_tables,
 )
 
@@ -29,6 +30,44 @@ Y = station_y(PF.half_span_m)
 CHORD = PF.chord_at(Y)
 Y_FUSELAGE = WING.fuselage_diameter_m / 2.0
 TOLERANCE = 0.01
+
+
+def test_structure_per_span_integral_returns_half_the_weight() -> None:
+    w = structure_per_span(Y, CHORD, 29_931.7)
+
+    assert w.dtype == np.float64
+    assert w.shape == Y.shape
+    assert np.all(w > 0.0)
+    assert 2.0 * trapezoid(w, Y) == pytest.approx(29_931.7, rel=1e-12)
+
+
+def test_structure_per_span_follows_chord_squared_across_full_span() -> None:
+    w = structure_per_span(Y, CHORD, 29_931.7)
+
+    i, j = 17, 89
+    assert w[i] / w[j] == pytest.approx((CHORD[i] / CHORD[j]) ** 2, rel=1e-12)
+
+
+def test_structure_per_span_zero_weight_returns_zeros() -> None:
+    w = structure_per_span(Y, CHORD, 0.0)
+
+    assert w.shape == Y.shape
+    assert w.dtype == np.float64
+    assert not w.any()
+
+
+@pytest.mark.parametrize("bad_weight", [-5.0, float("nan"), float("inf")])
+def test_structure_per_span_invalid_weight_raises(bad_weight: float) -> None:
+    with pytest.raises(ValueError, match="w_wing_n"):
+        structure_per_span(Y, CHORD, bad_weight)
+
+
+def test_structure_per_span_non_positive_chord_raises() -> None:
+    bad_chord = CHORD.copy()
+    bad_chord[50] = 0.0
+
+    with pytest.raises(ValueError, match="chord"):
+        structure_per_span(Y, bad_chord, 29_931.7)
 
 
 def test_fuel_per_span_integral_returns_half_the_weight() -> None:
@@ -82,8 +121,8 @@ def test_engine_ahead_of_centroid_returns_hand_value() -> None:
 
 def _tables() -> tuple[WeightTable, PointLoads]:
     return weight_tables(
-        case="LC-T", y=Y, chord=CHORD, w_fuel_n=55_803.7, f_fuel=0.47,
-        engine_y_m=4.4, engine_weight_n=18_960.1,
+        case="LC-T", y=Y, chord=CHORD, w_wing_n=29_931.7, w_fuel_n=55_803.7,
+        f_str=0.43, f_fuel=0.47, engine_y_m=4.4, engine_weight_n=18_960.1,
         engine_ahead_m=2.37, tolerance=TOLERANCE,
     )
 
@@ -93,7 +132,8 @@ def test_weight_tables_returns_consistent_tables() -> None:
 
     assert weight.case == points.case == "LC-T"
     assert weight.y_m.tobytes() == Y.tobytes()
-    assert not weight.w_str_npm.any()  # structure weight neglected
+    assert 2.0 * trapezoid(weight.w_str_npm, Y) == pytest.approx(29_931.7, rel=1e-12)
+    assert np.all(weight.f_str == 0.43)
     assert np.all(weight.f_fuel == 0.47)
     assert points.names == ("engine",)
     assert points.w_n[0] == 18_960.1 and points.d_ahead_of_sc_m[0] == 2.37

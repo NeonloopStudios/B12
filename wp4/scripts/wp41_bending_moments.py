@@ -16,7 +16,7 @@ This version keeps those steps and that output, and:
 * writes every point, plots and a ranked summary instead of plt.show().
 
 Reads the VSPAERO database (wp41_aero_loads.py) and out/wp43/vn_points.csv
-(wp43_vn.py). Weights: wp41.weight (fuel, A-7: no wing structure) and the
+(wp43_vn.py). Weights: wp41.weight (wing structure and fuel) and the
 installed engine mass. Design: wp4/README_41.md, section 8.
 
 Writes to out/wp41/bending/:
@@ -67,7 +67,7 @@ from wp41.internal_loads import (  # noqa: E402
     shear_moment,
     tip_deflection_measure,
 )
-from wp41.weight import fuel_per_span  # noqa: E402
+from wp41.weight import fuel_per_span, structure_per_span  # noqa: E402
 
 logger = logging.getLogger("wp41_bending_moments")
 
@@ -82,15 +82,17 @@ class PointResult:
         point: The V-n point.
         lift: Lift on the global stations.
         loads: Shear and moment diagrams, body axes.
+        w_str_n: Wing structural weight, both halves [N].
         w_fuel_n: Fuel weight, both halves [N].
         w_engine_n: Engine weight on one half-wing [N].
-        w_fuselage_n: W - W_fuel - all engines [N].
+        w_fuselage_n: W - W_str - W_fuel - all engines [N].
         delta_star: Tip-deflection measure, tip up positive [N m^3].
     """
 
     point: VnPoint
     lift: ld.LiftDistribution
     loads: ShearMoment
+    w_str_n: float
     w_fuel_n: float
     w_engine_n: float
     w_fuselage_n: float
@@ -183,20 +185,23 @@ def compute_point(database: ld.AeroDatabase, point: VnPoint) -> PointResult:
     lift = ld.lift_for_case(database, case, MASSES)
     _check_vn_consistency(point, lift)
     _, _, w_fuel = ld.case_weights(case.mass_case, MASSES)
+    w_str_total = G0 * MASSES.wing_kg
     w_engine = G0 * MASSES.engine_installed_kg * MASSES.engine_count / 2.0
+    structure = structure_per_span(lift.y, lift.chord, w_str_total)
     fuel = fuel_per_span(lift.y, w_fuel, settings.WEIGHT_CHECK_TOLERANCE)
+    distributed_weight = structure + fuel
     loads = shear_moment(
-        lift.y, lift.lift_per_span, point.n * fuel, database.half_span_m,
+        lift.y, lift.lift_per_span, point.n * distributed_weight, database.half_span_m,
         np.array([ENGINE.y_m], dtype=np.float64),
         np.array([point.n * w_engine], dtype=np.float64),
     )
-    w_fuselage = lift.weight - w_fuel - 2.0 * w_engine
+    w_fuselage = lift.weight - w_str_total - w_fuel - 2.0 * w_engine
     check_root_equilibrium(loads, point.n, w_fuselage, settings.EQUILIBRIUM_TOLERANCE)
-    _cross_check(point.name, lift.y, lift.lift_per_span - point.n * fuel,
+    _cross_check(point.name, lift.y, lift.lift_per_span - point.n * distributed_weight,
                  point.n * w_engine, loads)
     return PointResult(
-        point=point, lift=lift, loads=loads, w_fuel_n=w_fuel, w_engine_n=w_engine,
-        w_fuselage_n=w_fuselage,
+        point=point, lift=lift, loads=loads, w_str_n=w_str_total, w_fuel_n=w_fuel,
+        w_engine_n=w_engine, w_fuselage_n=w_fuselage,
         delta_star=tip_deflection_measure(loads, database.half_span_m),
     )
 
@@ -226,7 +231,8 @@ def write_point(result: PointResult, path: Path) -> None:
             f"M = {lift.state.mach:.4f}, q = {lift.state.dynamic_pressure:.1f} Pa",
             f"CL_d = {lift.cl_wing:.5f}, alpha_d = {lift.alpha_deg:.3f} deg (freestream), "
             f"extrapolated = {str(lift.extrapolated).lower()}",
-            f"W = {lift.weight:.1f} N, W_fuel = {result.w_fuel_n:.1f} N, "
+            f"W = {lift.weight:.1f} N, W_str = {result.w_str_n:.1f} N, "
+            f"W_fuel = {result.w_fuel_n:.1f} N, "
             f"W_engine (one half-wing) = {result.w_engine_n:.1f} N at y = {ENGINE.y_m} m, "
             f"W_fus = {result.w_fuselage_n:.1f} N, thrust = 0",
             f"root: S = {result.root_shear_n:.1f} N, M = {result.root_moment_nm:.1f} N m; "
