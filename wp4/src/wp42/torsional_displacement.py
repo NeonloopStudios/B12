@@ -7,7 +7,7 @@ from scipy import interpolate, integrate
 import numpy as np
 from src.wp42 import chord
 from typing import Callable, Sequence, Union
-
+from pathlib import Path
 
 # def Am_per_chord (Am, y_pos):
 #     Am_y = Am*chord.chord(y = y_pos)**2
@@ -236,3 +236,83 @@ def dtheta_dy(y: float, T_func, G: float, J_func) -> float:
     T_y = float(T_func(y))
     J_y = float(J_func(y))
     return T_y / (G * J_y)
+
+
+def load_torque_csv(csv_path: Union[str, Path]) -> tuple[np.ndarray, np.ndarray, np.ndarray, dict]:
+    """Reads WP4.1 torque CSV (wp41.torque.v1), preserving step jumps at duplicate y_m rows."""
+    metadata = {}
+    rows = []
+
+    with Path(csv_path).open("r", encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if not line or line.startswith("y_m"):
+                continue
+            if line.startswith("#"):
+                if ":" in line:
+                    k, v = line.lstrip("#").split(":", 1)
+                    metadata[k.strip()] = v.strip()
+                continue
+            rows.append([float(val) for val in line.split(",")])
+
+    data = np.asarray(rows, dtype=float)
+    return data[:, 0], data[:, 1], data[:, 2], metadata
+
+
+def compute_twist(
+    y_stations: Sequence[float],
+    T_stations: Sequence[float],
+    G: float,
+    J_func: Callable[[float], float],
+    sweep_ea_rad: float = 0.0,
+) -> tuple[np.ndarray, np.ndarray]:
+    """
+    Integrates dtheta_dy from y = 0 (theta(0) = 0) across all stations using
+    scipy.integrate.quad, splitting across point-torque jumps (duplicate y values).
+    Returns (theta_rad, theta_deg).
+    """
+    y_arr = np.asarray(y_stations, dtype=float)
+    T_arr = np.asarray(T_stations, dtype=float)
+    n_pts = len(y_arr)
+    theta_rad = np.zeros(n_pts, dtype=float)
+
+    # Split at exact step jumps where consecutive stations share the same y-coordinate
+    jump_indices = np.where(np.diff(y_arr) <= 1e-12)[0] + 1
+    bounds = np.concatenate(([0], jump_indices, [n_pts]))
+
+    for seg in range(len(bounds) - 1):
+        start, end = int(bounds[seg]), int(bounds[seg + 1])
+
+        # Twist angle is continuous across a point-torque jump: theta(y+) = theta(y-)
+        if start > 0:
+            theta_rad[start] = theta_rad[start - 1]
+
+        y_seg = y_arr[start:end]
+        T_seg = T_arr[start:end]
+
+        # Drop near-duplicate tip points (< 1e-6 m apart) so cubic spline stays smooth
+        keep = np.concatenate(([True], np.diff(y_seg) > 1e-6))
+        y_clean, T_clean = y_seg[keep], T_seg[keep]
+
+        kind = "cubic" if len(y_clean) >= 4 else "linear"
+        T_func = interpolate.interp1d(y_clean, T_clean, kind=kind, fill_value="extrapolate")
+
+        if start == 0 and y_seg[0] > 0.0:
+            theta_rad[0], _ = integrate.quad(
+                dtheta_dy, 0.0, float(y_seg[0]), args=(T_func, G, J_func, sweep_ea_rad), limit=100
+            )
+
+        for k in range(start + 1, end):
+            if y_arr[k] - y_arr[k - 1] <= 1e-12:
+                theta_rad[k] = theta_rad[k - 1]
+            else:
+                d_theta, _ = integrate.quad(
+                    dtheta_dy,
+                    float(y_arr[k - 1]),
+                    float(y_arr[k]),
+                    args=(T_func, G, J_func, sweep_ea_rad),
+                    limit=100,
+                )
+                theta_rad[k] = theta_rad[k - 1] + d_theta
+
+    return theta_rad, np.degrees(theta_rad)
