@@ -12,11 +12,13 @@ import numpy as np
 import pytest
 
 from wp41.contracts import (
+    VN_POINT_COLUMNS,
     ContractError,
     LiftTable,
     PointLoads,
     TorqueTable,
     WeightTable,
+    read_vn_points,
 )
 
 Lift = Callable[..., LiftTable]
@@ -219,3 +221,59 @@ def test_point_loads_shape_mismatch_raises() -> None:
             case="LC-T", names=("a", "b"), y_m=np.array([1.0, 2.0]),
             w_n=np.array([3.0]), d_ahead_of_sc_m=np.array([0.1, 0.2]),
         )
+
+
+# --- vn_points.csv (WP4.3 output) ---
+
+VN_ROWS = (
+    "MZFM,25175,0,A,2.500,100.68,100.68,0.296,1.5900",
+    "MTOM,30865,10668,H,-1.000,70.51,126.66,0.427,-1.5900",
+)
+
+
+def _write_vn(path: Path, header: str = ",".join(VN_POINT_COLUMNS),
+              rows: tuple[str, ...] = VN_ROWS) -> Path:
+    path.write_text("\n".join((header, *rows)) + "\n", encoding="utf-8")
+    return path
+
+
+def test_read_vn_points_valid_file_returns_points(tmp_path: Path) -> None:
+    points = read_vn_points(_write_vn(tmp_path / "vn_points.csv"))
+
+    assert len(points) == 2
+    assert points[0].name == "MZFM_0m_A"
+    assert points[0].mass_case == "no_fuel"
+    assert (points[0].n, points[0].v_eas_ms, points[0].mach) == (2.5, 100.68, 0.296)
+    assert points[1].name == "MTOM_10668m_H"
+    assert points[1].mass_case == "mtow"
+    assert points[1].cl == -1.59
+
+
+def test_read_vn_points_wrong_columns_raise(tmp_path: Path) -> None:
+    path = _write_vn(tmp_path / "vn_points.csv", header="mass,mass_kg,altitude_m")
+
+    with pytest.raises(ContractError, match="columns"):
+        read_vn_points(path)
+
+
+def test_read_vn_points_unknown_mass_raises(tmp_path: Path) -> None:
+    path = _write_vn(tmp_path / "vn_points.csv",
+                     rows=("MLW,24000,0,A,2.500,99.1,99.1,0.291,1.5900",))
+
+    with pytest.raises(ContractError, match="MLW"):
+        read_vn_points(path)
+
+
+def test_read_vn_points_non_number_raises(tmp_path: Path) -> None:
+    path = _write_vn(tmp_path / "vn_points.csv",
+                     rows=("OEM,15873,0,A,two,79.95,79.95,0.235,1.5900",))
+
+    with pytest.raises(ContractError, match="non-number"):
+        read_vn_points(path)
+
+
+def test_read_vn_points_header_only_raises(tmp_path: Path) -> None:
+    path = _write_vn(tmp_path / "vn_points.csv", rows=())
+
+    with pytest.raises(ContractError, match="no V-n points"):
+        read_vn_points(path)

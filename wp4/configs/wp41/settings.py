@@ -88,14 +88,15 @@ class VspaeroSettings:
 # tip jump in cl (alpha 10 deg) is 0.11 / 0.04 / 0.03 at 64 / 128 / 256 nodes.
 # 256 gives no further gain and takes 3.5 times longer (360 s against 100 s).
 # Mach grid: V_stall at sea level up to about V_D at cruise altitude. Above
-# M = 0.8 Prandtl-Glauert is outside its valid range on this wing.
+# M = 0.8 Prandtl-Glauert is outside its valid range on this wing. The lowest
+# V-n point is OEM, sea level, point H at M = 0.149 (out/wp43/vn_points.csv).
 VSPAERO: Final[VspaeroSettings] = VspaeroSettings(
     alpha_start_deg=0.0,
     alpha_end_deg=10.0,
     alpha_npts=2,
-    mach_start=0.15,
+    mach_start=0.10,
     mach_end=0.85,
-    mach_npts=15,
+    mach_npts=16,
     span_tess=120,
     chord_tess=193,
     out_cluster=0.5,
@@ -194,3 +195,25 @@ def case_dir(case_name: str) -> Path:
 # station integral differs from W_fuel / 2 by at most half a station gap over
 # the tank length: 0.5 * 0.1 m / 10.7 m = 0.5 %. The table is scaled to W_fuel / 2.
 WEIGHT_CHECK_TOLERANCE: Final[float] = 0.01
+
+# --- shear force and bending moment at the V-n points (wp41_bending_moments.py) ---
+VN_POINTS_CSV: Final[Path] = WP4_OUT_DIR / "wp43" / "vn_points.csv"  # WP4.3 output
+BENDING_DIR: Final[Path] = OUT_DIR / "bending"
+# Corners of each manoeuvre diagram with a load: E (n = 0) has none, C lies on
+# the n_max line between A and D.
+BENDING_POINTS: Final[tuple[str, ...]] = ("A", "D", "F", "H")
+N_WORST_PLOTTED: Final[int] = 3  # worst cases per sign in the comparison plot
+# WP4.3 rounds Mach to 3 decimals and CL to 4 decimals in vn_points.csv; the
+# lift step recomputes both from V_EAS, the altitude and the mass.
+VN_MACH_TOLERANCE: Final[float] = 2.0e-3
+VN_CL_TOLERANCE: Final[float] = 2.0e-3
+VN_MASS_TOLERANCE_KG: Final[float] = 1.0
+# Root shear against -n W_fus / 2, as a fraction of n W_fus / 2. The lift
+# integral is within LIFT_CHECK_TOLERANCE of n W, and W_fus is about 75 % of W.
+EQUILIBRIUM_TOLERANCE: Final[float] = 0.015
+# Largest allowed difference between the tip_integral cross-check and
+# wp41.internal_loads, as a fraction of the root value. Both use the trapezoid
+# rule on the same stations; only the engine knot differs.
+CROSS_CHECK_TOLERANCE: Final[float] = 1.0e-3
+# WP4.2 reads the worst positive bending case under this name.
+WP42_MOMENT_FILE: Final[str] = "internal_moment_distribution.txt"
