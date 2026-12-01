@@ -22,7 +22,7 @@ from src.wp42.torsional_displacement import (
 # 1. Load spanwise stations and torque distribution from WP4.1 CSV first
 #    (must run before compute_J_distribution so y_stations is defined)
 OUT_DIR = "out"  # change to "output" if needed
-LOAD_CASE = "LC-1"
+LOAD_CASE = "LC-2"
 csv_path = _WP4_DIR / OUT_DIR / "wp41" / LOAD_CASE / "torque.csv"
 y_stations, t_prime_stations, T_stations, case_meta = load_torque_csv(csv_path)
 
