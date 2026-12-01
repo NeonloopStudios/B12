@@ -5,57 +5,60 @@
 
 from pathlib import Path
 import sys
-from scipy import interpolate, integrate
 
 _WP4_DIR = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(_WP4_DIR), str(_WP4_DIR / "src")]
-
+import configs.aircraft as AIRCRAFT
 import numpy as np
 from configs.mat_props import MATERIAL
 from configs.wp42.wingbox import WINGBOX_GEOM
 from src.wp42.chord import chord
-from src.wp42.torsional_displacement import compute_J_distribution
-from src.wp42.torsional_displacement import dtheta_dy
+from src.wp42.torsional_displacement import (
+    compute_J_distribution,
+    compute_twist,
+    load_torque_csv,
+)
 
+# 1. Load spanwise stations and torque distribution from WP4.1 CSV first
+#    (must run before compute_J_distribution so y_stations is defined)
+csv_path = _WP4_DIR / "data" / "wp41_torque_LC1.csv"  # <-- update path if stored elsewhere
+y_stations, t_prime_stations, T_stations, case_meta = load_torque_csv(csv_path)
+
+# 2. Material shear modulus [Pa] and elastic-axis sweep angle [rad]
+G = MATERIAL.shear_modulus_pa
+sweep_ea_rad = getattr(WINGBOX_GEOM, "sweep_ea_rad", 0.0)  # <-- set np.radians(...) if not in WINGBOX_GEOM
+dat_to_c = WINGBOX_GEOM.airfoil_tmax_c/WINGBOX_GEOM.airfoil_tmax_dat
+# 3. Compute torsional constant J[y] and stiffness GJ[y] across all stations
 torsion_data = compute_J_distribution(
     y_stations=y_stations,
     chord_func=chord,
     x_spars_norm=WINGBOX_GEOM.vertical_stiffeners_chordwise_pos,
-    t_spars=[0.006, 0.004, 0.005],
-    t_top=0.004,
-    t_bot=0.0035,
-    z_front_top_norm=-0.0544,
-    z_front_bot_norm=0.0546,
-    z_rear_top_norm=-0.0451,
-    z_rear_bot_norm=0.0280,
-    G=MATERIAL.shear_modulus_pa,
+    t_spars=WINGBOX_GEOM.t_spars,
+    t_top=WINGBOX_GEOM.skin_thickness,
+    t_bot=WINGBOX_GEOM.skin_thickness,
+    z_front_top_norm=WINGBOX_GEOM.points[0][1]*dat_to_c,
+    z_front_bot_norm=WINGBOX_GEOM.points[1][1]*dat_to_c,
+    z_rear_top_norm=WINGBOX_GEOM.points[3][1]*dat_to_c,
+    z_rear_bot_norm=WINGBOX_GEOM.points[2][1]*dat_to_c,
+    G=G,
+    sweep_ea_rad = 25,
 )
-J_func = torsion_data["J_func"]  # Exact callable J(y) [N*m^2] for scipy.integrate.quad
+J_stations = torsion_data["J"]       # [m^4]
+GJ_stations = torsion_data["GJ"]     # [N*m^2]
+J_func = torsion_data["J_func"]      # Exact callable J(y) [m^4] for scipy.integrate.quad
 
-#Spanwise locations and torque
-y_stations = np.asarray(y_stations, dtype=float)
-T_stations = np.asarray(T_stations, dtype=float)
-G = MATERIAL.shear_modulus_pa
-
-#Interpolate T(y) as continuous functions of y (Appendix D.1.4)
-T_func = interpolate.interp1d(
-    y_stations, T_stations, kind="cubic", fill_value="extrapolate"
+# 4. Integrate dtheta/dy = T(y) / (G * J(y) * cos(Lambda_ea)) from y = 0 to tip,
+#    splitting across the point-torque step jump at y = 4.40 m
+theta_tot, theta_deg = compute_twist(
+    y_stations=y_stations,
+    T_stations=T_stations,
+    G=G,
+    J_func=J_func,
+    sweep_ea_rad=sweep_ea_rad,
 )
 
-#Integrate dtheta/dy = T(y) / (G * J(y)) from y = 0 to y using scipy.integrate.quad (Appendix D.2)
-n_stations = len(y_stations)
-theta_tot = np.zeros(n_stations)
-
-if y_stations[0] > 0.0:
-    theta_tot[0], _ = integrate.quad(
-        dtheta_dy, 0.0, y_stations[0], args=(T_func, G)
-    )
-
-for k in range(1, n_stations):
-    d_theta, _ = integrate.quad(
-        dtheta_dy, y_stations[k - 1], y_stations[k], args=(T_func, G), limit=100
-    )
-    theta_tot[k] = theta_tot[k - 1] + d_theta
-
-#Convert to degrees (should be within +/- 10 deg to pass)
-theta_deg = np.degrees(theta_tot)
+# 5. Summary check against WP4.2 rotational stiffness limit (+/- 10 deg)
+max_twist_deg = float(np.max(np.abs(theta_deg)))
+print(f"Case: {case_meta.get('case', 'N/A')} (n = {case_meta.get('n', 'N/A')})")
+print(f"Tip twist:       {theta_deg[-1]:.3f} deg")
+print(f"Max |twist|:     {max_twist_deg:.3f} deg (Limit: <= 10.0 deg)")
