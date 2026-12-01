@@ -63,7 +63,8 @@ def test_torsion_inputs_f_sc_outside_unit_interval_raises(f_sc: float) -> None:
 
 def test_torsion_inputs_design_values_are_set_and_inside_the_chord() -> None:
     assert TORSION_INPUTS.require_f_sc() == pytest.approx(0.4337186)
-    assert 0.0 < TORSION_INPUTS.h_thrust_m < 0.8
+    assert TORSION_INPUTS.h_thrust_m > 0.8
+    assert TORSION_INPUTS.h_thrust_m == pytest.approx(0.8110)
 
 
 @pytest.mark.parametrize(
@@ -92,8 +93,10 @@ def test_weight_inputs_design_values_put_the_engine_cg_ahead_of_the_wing_box() -
 def test_load_cases_hold_a_positive_and_a_negative_case_inside_the_mach_grid() -> None:
     signs = sorted(case.n > 0.0 for case in LOAD_CASES)
     machs = [flight_state(c.v_eas, c.altitude_m).mach for c in LOAD_CASES]
+    masses = [c.mass_case for c in LOAD_CASES]
 
     assert signs == [False, True]
+    assert masses == ["oew", "mtow"]
     low, high = settings.VSPAERO.mach_start, settings.VSPAERO.mach_end
     assert all(low <= m <= high for m in machs)
     assert machs == pytest.approx([0.4671, 0.7703], abs=5e-4)

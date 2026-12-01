@@ -44,7 +44,7 @@ class WeightInputs:
 
 
 # f_fuel: x/c of the area centroid of the wing box, from
-# wp42.centroid.centroid_wingbox with configs/wp42/wingbox.py (0.43371858...).
+# wp42.centroid.centroid_quad with configs/wp42/wingbox.py (0.43371858...).
 # ASSUMPTION A-11: the fuel acts at this centroid. The fuel fills the box, so
 # this holds. The wing structure weight is neglected (A-7).
 # engine_inlet_ahead_of_le_m: wp3/configs/vsp_model.yaml, nacelle_position.

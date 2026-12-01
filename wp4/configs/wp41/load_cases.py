@@ -48,25 +48,29 @@ class LoadCase:
             raise ValueError(f"thrust_n must be >= 0 and finite, got {self.thrust_n}")
 
 
-# The two critical cases of the V-n diagrams (wp4/out/wp43, configs/wp43).
-# Both use MZFM (OEM + maximum payload, no fuel): the fuel in the wing relieves
-# the root loads, so the aircraft without fuel is the worst case.
-# LC-1: n_max = 2.5 at V_D at sea level. The dynamic pressure is the highest of
-#   the envelope, so the nose-down torque of the pitching moment is the highest.
-#   Thrust 0: thrust gives a nose-up torque, so zero thrust is conservative.
-# LC-2: n_min = -1 at V_C at FL350 (M = 0.77), the highest speed with n = -1.
-#   Thrust 0: a push-over with the engines at idle is possible, and zero thrust
-#   is conservative for the torque: with the thrust of the clean drag
-#   (9.36 kN per engine) the root torque is 4 % smaller. The thrust adds about
-#   0.6 % to the root bending moment (estimate), which is neglected.
+# The two critical torsion cases of the WP4.3 V-n diagrams (wp4/out/wp43,
+# configs/wp43; altitudes 0 m and FL350). Bending and shear use MZFM (no_fuel)
+# because wing fuel relieves root shear and bending. For torsion, the fuel acts
+# at the box centroid (f_fuel = f_sc), so fuel produces zero torque; only total
+# aircraft weight changes lift N'(y) at c/4 (ahead of f_sc = 0.434 c):
+# LC-1: n_max = 2.5 at V_D at sea level, OEW (15 873 kg). Upward lift ahead of
+#   f_sc gives nose-up relief against the nose-down m'_c4 and engine weight
+#   torque, so the lightest mass case (OEW) gives the largest nose-down root
+#   torque (-179.9 kNm). Thrust 0: thrust gives a nose-up torque, so zero
+#   thrust is conservative. (For maximum nose-up outboard torque, MTOW at Pt A
+#   reaches +61.7 kNm.)
+# LC-2: n_min = -1 at V_C at FL350 (M = 0.77), MTOW (30 865 kg). Downward lift
+#   ahead of f_sc adds nose-down torque to m'_c4, so the heaviest mass case
+#   (MTOW) gives the largest negative-g root torque (-177.2 kNm). Thrust 0: a
+#   push-over with engines at idle is possible and conservative for torsion.
 LOAD_CASES: Final[tuple[LoadCase, ...]] = (
     LoadCase(
         name="LC-1", n=2.5, v_eas=158.946, altitude_m=0.0,
-        mass_case="no_fuel", thrust_n=0.0,
+        mass_case="oew", thrust_n=0.0,
     ),
     LoadCase(
         name="LC-2", n=-1.0, v_eas=127.157, altitude_m=10_668.0,
-        mass_case="no_fuel", thrust_n=0.0,
+        mass_case="mtow", thrust_n=0.0,
     ),
 )
 
