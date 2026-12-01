@@ -49,11 +49,11 @@ from typing import Final, TypeAlias
 import numpy as np
 import numpy.typing as npt
 from scipy.integrate import trapezoid
-from scipy.interpolate import CubicSpline, PchipInterpolator
 
 from configs.aircraft import AircraftMasses
 from configs.wp41 import settings
 from configs.wp41.load_cases import LoadCase, MassCase
+from wp41 import aero_interp
 from wp41.atmosphere import G0, isa
 from wp41.contracts import LiftTable
 from wp41.stations import station_y
@@ -384,9 +384,7 @@ class LiftDistribution:
 
 def _to_stations(database: AeroDatabase, strip_values: FloatArray, y: FloatArray) -> FloatArray:
     """Strip values to the stations: PCHIP through the strip centres and 0 at the tip."""
-    y_points = np.append(database.y, database.half_span_m)
-    v_points = np.append(strip_values, 0.0)
-    return np.asarray(PchipInterpolator(y_points, v_points)(y), dtype=np.float64)
+    return aero_interp.strips_to_stations(database.y, strip_values, database.half_span_m, y)
 
 
 def _weight_on_stations(weight_per_span: WeightFunction | None, y: FloatArray) -> FloatArray:
@@ -403,8 +401,7 @@ def _weight_on_stations(weight_per_span: WeightFunction | None, y: FloatArray) -
 
 def _at_mach(values: FloatArray, database: AeroDatabase, mach: float, axis: int) -> FloatArray:
     """Cubic spline over the database Mach grid, evaluated at one Mach number."""
-    spline = CubicSpline(database.mach, values, axis=axis)
-    return np.asarray(spline(mach), dtype=np.float64)
+    return aero_interp.spline_in_mach(database.mach, values, mach, axis)
 
 
 def lift_distribution(
@@ -601,9 +598,7 @@ def aoa_grid(
 
     v_tas, mach, q, _, _ = _speeds(v_eas, altitude_m)
     _check_mach(database, mach)
-    cl_wing_m = np.asarray(
-        CubicSpline(database.mach, database.cl_wing, axis=0)(mach), dtype=np.float64
-    )  # (n_v, 2)
+    cl_wing_m = aero_interp.spline_in_mach(database.mach, database.cl_wing, mach, axis=0)  # (n_v, 2)
     cl_wing = load_factor * weights[:, None] / (q[None, :] * database.s_ref_m2)
     s = (cl_wing - cl_wing_m[None, :, 0]) / (cl_wing_m[None, :, 1] - cl_wing_m[None, :, 0])
     a0, a1 = database.alpha_deg

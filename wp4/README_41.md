@@ -46,17 +46,19 @@ No script imports another script. No `wp41` module imports `wp2`, `wp3`, `wp42` 
           |            \               /           |
           |             \             /            |
           v              v           v             v
-   [3] wp41_torsion.py          [4] wp41_shear_moment.py
-   out/wp41/<case>/torque.csv   out/wp41/<case>/shear_moment.csv
-   + torque plot                + shear and moment plots
+   [3] wp41_torsion.py          [4] wp41_bending_moments.py  <- out/wp43/vn_points.csv
+   out/wp41/<case>/torque.csv   out/wp41/bending/<point>.txt, summary, plots
+   + torque plot                out/wp41/internal_moment_distribution.txt -> WP4.2
 ```
+
+Script 4 runs on the V-n corner points of WP4.3, not on `LOAD_CASES`. It computes the lift and the weights in memory with the modules of scripts 1 and 2 (section 8).
 
 | Script | Reads | Writes |
 |---|---|---|
 | `wp41_lift.py` | VSPAERO distribution files, load case | `lift.csv` |
 | `wp41_weight.py` | mass properties, load case | `weight.csv`, `point_loads.csv` |
 | `wp41_torsion.py` | `lift.csv`, `weight.csv`, `point_loads.csv` | `torque.csv`, plot |
-| `wp41_shear_moment.py` | `lift.csv`, `weight.csv`, `point_loads.csv` | `shear_moment.csv`, plots |
+| `wp41_bending_moments.py` | VSPAERO distribution files, `out/wp43/vn_points.csv`, masses | `bending/<point>.txt`, `summary.txt`, plots, `internal_moment_distribution.txt` |
 
 `wp41_aoa_grid.py` is a side script: it reads the VSPAERO files and writes `out/wp41/aoa_grid.txt` (`CL` and `α` for OEW, MZFW and MTOW over a speed range). No other script reads it.
 
@@ -185,22 +187,22 @@ All loads are at `n = 1`. The torsion and shear scripts multiply them by `n`.
 
 **Distributions** (`η = 2y/b`):
 
-- Structure: `w'_str(y) = 0`. The wing structure weight is neglected (assumption A-7).
+- Structure, from the centreline to the tip: `w'_str(y) = (W_wing/2) c(y)² / ∫_0^{b/2} c² dy`, with `W_wing = g × wing_kg` (`MASSES.wing_kg = 3 052.14 kg` from WP3 Class II). Evaluated on the global stations so `2 ∫ w'_str dy = W_wing` exactly.
 - Fuel, from the fuselage side to the tip: `w'_fuel(y) = (W_fuel/2) c(y)² / ∫_{y_f}^{b/2} c² dy`, with `y_f = d_fus / 2` (`weight_distrubution.py`).
 - Inside the fuselage, `w'_fuel(y) = 0`.
 - The box area ratio `A_nd` is constant for one airfoil, so it cancels.
 
 The sketch of the design gives the reason: the box area is `A = A_nd c²`.
-Fuel mass per unit span follows the box area. The fuel weight is the weight of the mass case (`case_weights`).
+Both wing structural mass and fuel mass per unit span follow the box area. The fuel weight is the weight of the mass case (`case_weights`).
 The formula is evaluated on the global stations. The fuel table is then scaled so that `2 ∫ w'_fuel dy = W_fuel` exactly. The scale factor must be within `WEIGHT_CHECK_TOLERANCE` of 1.
 
 **Point loads:** one row for the engines of one half-wing. The weight is `W_engine = g × engine_installed_kg × engine_count / 2`. Thrust is not a weight and is added in scripts 3 and 4.
 The engine centre of gravity is ahead of the shear centre by `d = f_sc c(y_e) + x_inlet − k l_n`:
 `c(y_e)` is the chord at the engine, `x_inlet` the inlet plane ahead of the leading edge, `l_n` the nacelle length and `k` the centre of gravity position as a fraction of `l_n` (assumption A-12).
 
-**Fuselage group:** `W_fus = W_oew − 2 W_engine` plus `W_mpw`. The wing structure weight is part of `W_oew` and is not applied to the wing (A-7). It acts at the centreline. It is not in the CSV. It is the reaction in the equilibrium check of script 4.
+**Fuselage group:** `W_fus = W_oew − 2 W_engine − W_wing` plus `W_mpw`. Both the wing structure and the engines are part of `W_oew` and act on the wing, so they are subtracted from the fuselage group. `W_fus` acts at the centreline. It is not in the CSV. It is the reaction in the equilibrium check of script 4.
 
-**Output `weight.csv`:** columns `y_m, chord_m, w_str_npm, w_fuel_npm, f_str, f_fuel`. `w_str_npm` is zero and `f_str` equals `f_fuel`. The columns stay for the contract.
+**Output `weight.csv`:** columns `y_m, chord_m, w_str_npm, w_fuel_npm, f_str, f_fuel`. `f_str` and `f_fuel` both equal `f_sc` (A-11).
 **Output `point_loads.csv`:** columns `name, y_m, w_n, d_ahead_of_sc_m`.
 `weight.csv` carries `# schema: wp41.weight.v1`. `point_loads.csv` carries `# schema: wp41.point_loads.v1`. Both carry `# case: <name>`.
 
@@ -248,7 +250,13 @@ The script takes `b/2` and `Λ` from `WING` and the thrust from the load case.
 
 ## 8. Script 4 — shear force and bending moment
 
-**Input:** `lift.csv`, `weight.csv`, `point_loads.csv`, the load case.
+**Input:** the VSPAERO distribution files, the V-n points of WP4.3 (`out/wp43/vn_points.csv`, read by `contracts.read_vn_points`), `MASSES` and `ENGINE`.
+Modules: `wp41.lift_distribution`, `wp41.weight`, `wp41.internal_loads`.
+
+**Points:** the corners in `settings.BENDING_POINTS` (A, D, F, H) of the six manoeuvre diagrams (MTOM, MZFM, OEM at 0 m and 10 668 m): 24 cases.
+E has `n = 0` and no load. C lies on the `n_max` line between A and D.
+Each point becomes a `LoadCase` with thrust 0 (A-13). The mass names map to the mass cases: MTOM → `mtow`, MZFM → `no_fuel`, OEM → `oew`.
+The lift step recomputes the mass, the Mach number and `CL_d`. The script stops if one differs from `vn_points.csv` by more than the tolerances in `settings.py`.
 
 **Load per unit span along `z`** (positive down):
 
@@ -262,13 +270,27 @@ f_z(y) = −N'(y) + n (w'_str(y) + w'_fuel(y))
 - Bending moment: `M_j = + T sin(Λ) h_thrust`. The spanwise (inboard) thrust component `−T sin(Λ)` along `y` acts at the height `h_thrust` below the shear centre.
   Derivation: `M_x = r_y F_z − r_z F_y` with `r_z = h_thrust` and `F_y = −T sin(Λ)`. A test covers the sign.
 
-**Integration:** `S_z(y)` and `M_x(y)` follow from section 3. The method is the same as in script 3.
+With thrust 0 (A-13), `M_j = 0`: the engine gives only `F_j`.
 
-**Equilibrium check:** the root shear `S_z(0)` equals `− n W_fus / 2` (the fuselage group pulls down, the wing resultant points up).
-This holds when the tail load is zero (A-1). The script fails with the two values if the relative difference is above the tolerance.
+**Integration:** `S_z(y)` and `M_x(y)` follow from section 3, with `integrate.integral_from_tip` as in script 3.
+The knots are the global stations and the engine station. The engine station appears twice: inboard (with `F_j`) and outboard.
 
-**Output `shear_moment.csv`:** columns `y_m, fz_npm, shear_z_n, moment_x_nm`.
-**Plots:** `shear_<case>.png` and `moment_<case>.png`, positive-`n` and negative-`n` case in one figure.
+**Equilibrium check:** the root shear `S_z(0)` equals `− n W_fus / 2` (the fuselage group pulls down, the wing resultant points up), with `W_fus = W − W_str − W_fuel − 2 W_engine`.
+This holds when the tail load is zero (A-1). The script fails with the two values if the relative difference is above `EQUILIBRIUM_TOLERANCE`.
+
+**Cross-check:** the script integrates every case a second time with `tip_integral` (kept from the first version of the script): the net load from the tip to each station, twice, then the engine inboard of `y_e`. It fails if `S` or `M` differs from `internal_loads` by more than `CROSS_CHECK_TOLERANCE` (0.1 %) of the root value.
+
+**Ranking:** the tip-deflection measure `δ* = ∫_0^{b/2} M(y) (b/2 − y) dy`, with `M = −M_x`. For a constant `EI`, `δ_tip = δ*/EI` (unit-load method on the cantilever). It ranks the cases by deflection before `EI(y)` is known (WP4.2). The script also reports the root moment and warns if it ranks a different case first.
+
+**Outputs** (`out/wp41/bending/`). Signs: `M = −M_x`, `S = −S_z`, so both are positive when they bend the tip up. Limit loads, no safety factor.
+
+- `<MASS>_<alt>m_<P>.txt` (for example `MZFM_0m_A.txt`): header with the case, `α_d`, `extrapolated`, the weights and the root values. Columns `y_m, M_Nm, S_N, n_prime_Npm, n_w_Npm, net_up_Npm`, one row per knot (strictly increasing; at the engine the inboard shear).
+- `envelope_<MASS>_<alt>m.pdf`: `S(y)` and `M(y)` of the points of one diagram.
+- `worst_cases.pdf`: all cases in grey, the `N_WORST_PLOTTED` worst cases of each sign in colour, and the root moment of every case.
+- `summary.txt`: all cases ranked by `δ*`, with `S(0)`, `M(0)` and `M` at the fuselage side.
+- `worst_positive.txt`, `worst_negative.txt`: the two critical cases.
+
+`out/wp41/internal_moment_distribution.txt` gets the worst positive case. `wp42_bending.py` reads its first two columns (`y`, `M`).
 
 ---
 
@@ -288,12 +310,13 @@ wp4/
 │   ├── wp41_cm_plots.py   side script: CM against CL, spanwise cm per Mach
 │   ├── wp41_weight.py
 │   ├── wp41_torsion.py
-│   └── wp41_shear_moment.py
+│   └── wp41_bending_moments.py
 ├── src/wp41/
 │   ├── contracts.py       frozen dataclasses of the CSV files, each with to_csv / from_csv
 │   ├── stations.py        global spanwise stations of every per-case file
 │   ├── atmosphere.py      ISA
 │   ├── aero_loads.py      VSPAERO pre- and post-processing
+│   ├── aero_interp.py     interpolation in Mach (cubic spline), alpha (linear), span (PCHIP)
 │   ├── lift_distribution.py  section 5
 │   ├── weight.py          section 6
 │   ├── weight_distrubution.py  fuel formula of section 6 (file name as committed)
@@ -315,11 +338,12 @@ Test values are general, not round. Each module has a test with a known exact an
 | Module | Test |
 |---|---|
 | `integrate.py` | Constant load `f_z` on span `L`: `S_z = f_z (L − y)`, `M_x = f_z (L − y)² / 2`. Use `f_z = 37.3`, `L = 11.7`, station `y = 4.9`. |
-| `internal_loads.py` | Point load `F` at `y_j`: `S_z` is `F` inboard of `y_j` and zero outboard. Thrust moment `M_j` has the sign derived in section 8. Equilibrium check fails for a wrong `W_fus`. |
+| `internal_loads.py` | Constant load: `S_z = f_z (L − y)`, `M_x = f_z (L − y)² / 2`. Point load `F` at `y_j`: `S_z` is `F` inboard of `y_j` and zero outboard, `M_x = F (y_j − y)`. Root statics for any lift and engine force. Equilibrium check fails for a wrong `W_fus`. `δ* = q L⁴/8` for a uniform load. |
+| `aero_interp.py` | Exact at the Mach nodes. Prandtl-Glauert data between nodes within 0.1 %. Exactly linear in α, also outside 0°–10°. Zero at the tip. |
 | `torsion.py` | Constant `N'` with `f_sc ≠ 1/4`: `τ = N' (f_sc − 1/4) c (L − y)` for constant chord. Sign flips with `f_sc < 1/4`. |
 | `lift_distribution.py` | `s = 0` returns the α = 0° table. `s = 1` returns the α = 10° table. A value in between uses the linear closed form. `n < 0` sets `extrapolated`. `2 ∫ N' dy = n W`. Round trip to `lift.csv`. |
-| `weight.py` | The fuel integral equals `W_fuel/2`. Fuel is zero inside the fuselage and follows `c²`. The structure column is zero. Hand value of the engine offset. |
-| `contracts.py` | Round trip `to_csv` / `from_csv` is bitwise equal. A wrong schema line or column name raises. |
+| `weight.py` | The structure integral equals `W_wing/2` and follows `c²` across `[0, b/2]`. The fuel integral equals `W_fuel/2`, is zero inside the fuselage and follows `c²`. Hand value of the engine offset. |
+| `contracts.py` | Round trip `to_csv` / `from_csv` is bitwise equal. A wrong schema line or column name raises. `read_vn_points` rejects wrong columns, unknown masses and non-numbers. |
 | import guard | No module in `wp41` imports `wp2`, `wp3`, `wp42` or `wp43`. |
 
 Gate: `mypy --strict wp4/src` and `pytest wp4/tests`, as in `wp4/README.md`.
@@ -333,16 +357,17 @@ Each entry has the assumption, the result, and the validity.
 | ID | Assumption | Result | Validity |
 |---|---|---|---|
 | A-1 | The wing carries all the lift. The tail load is zero. | `2 ∫ N' dy = n W`. The root-shear equilibrium check is valid. | A trimmed aircraft has a tail load. Its size is not estimated here. |
-| A-2 | `N' = L'`. The factor `cos α` is taken as 1 and the drag term `sin α D'` is dropped. | The loads need `cl` only. | `cos 10° = 0.985`, an error of 1.5 % at α = 10°. The error grows with `α_d`. The dropped drag term has the opposite sign. Its size is not estimated. |
-| A-3 | Between the Mach numbers of the VSPAERO grid, the coefficients follow a cubic spline in Mach. Prandtl-Glauert (in VSPAERO) holds up to `M = 0.85`. | One VSPAERO run (15 Mach numbers) serves all cases at their own Mach. | At `M = 0.77` the spline gives `CL` within 0.01 % of a direct run. Above `M ≈ 0.8` Prandtl-Glauert is outside its valid range on this wing. |
-| A-4 | `CL` is linear in `α`. | Two angles of attack give any `CL_d` (reader, Appendix B). | The reader accepts it. Cases outside α = 0° to 10° are extrapolated and flagged. |
+| A-2 | `N' = L'`. The factor `cos α` is taken as 1 and the drag term `sin α D'` is dropped. | The loads need `cl` only. | `cos 10° = 0.985`, an error of 1.5 % at α = 10°. The error grows with `α_d`: points A reach 14° (3 % high), points F −13° (2.6 %), and points H about −28° (`cos 28° = 0.88`, so `|N'|` is up to 12 % high, conservative). The dropped drag term has the opposite sign. Its size is not estimated. |
+| A-3 | Between the Mach numbers of the VSPAERO grid, the coefficients follow a cubic spline in Mach. Prandtl-Glauert (in VSPAERO) holds up to `M = 0.85`. | One VSPAERO run (16 Mach numbers, 0.10 to 0.85) serves all cases at their own Mach. | Direct runs: at `M = 0.77` and `M = 0.82` (α = 10°) the spline gives `CL` within 0.011 %, the strip `cl` within 0.14 % rms. Above `M ≈ 0.8` Prandtl-Glauert is outside its valid range on this wing; the worst positive case (point D at 10 668 m, `M = 0.82`) lies there. |
+| A-4 | `CL` is linear in `α`. | Two angles of attack give any `CL_d` (reader, Appendix B). | The fixed-wake VSPAERO solution is nearly linear. Direct runs at the same `α`: `CL` −0.7 % at 4°, +0.8 % at 13.8°, +0.35 % at −26.8°. The lift total is set to `n W` anyway; the lift centroid, which drives the bending, moves by 0.2–0.3 % between 4° and 14° and by 1 % at −27° (bending at the H points about 1 % low). Cases outside α = 0° to 10° are flagged. |
 | A-5 | The wing is equivalent to a straight unswept wing. Dihedral is ignored. | Reader, Appendix A.3. Chord fractions replace `x` coordinates. The root kink is not modelled. | Accepted by the reader. The torque at the root is under-estimated and the bending moment is over-estimated (reader, Appendix A.2). |
 | A-6 | The shear centre is at the box centroid, at the constant chord fraction `f_sc`. | One value for the whole span. | The centroid varies with `y` in WP4.2. Replace `f_sc` after WP4.2. |
-| A-7 | The wing structure weight is neglected. The fuel per unit span scales with `c²`. All fuel is in the wing tank. | `w'_str = 0`. Section 6 formulas. | Conservative for shear and bending: the structure weight relieves the wing loading. For the torque it has no effect, because `f_str = f_sc`. |
-| A-11 | The fuel acts at the centroid of the wing box (`f_fuel = f_sc`). | The fuel gives no torque. | True for the fuel, which fills the box. |
+| A-7 | Both wing structural mass (`W_wing`, WP3 Class II) and fuel mass per unit span scale with `c²`. Structure spans `[0, b/2]`; all fuel is in the wing tank on `[y_f, b/2]`. | Section 6 formulas for `w'_str` and `w'_fuel`. | Structurally tapers with box cross-section area (`c²`), giving realistic ~11 % root bending relief without coupling WP4.1 to WP4.2 thicknesses. |
+| A-11 | Both wing structure and fuel act at the centroid of the wing box (`f_str = f_fuel = f_sc`). | Neither structure nor fuel gives torque. | Holds for fuel filling the box and approximates primary box structure centred on the wing box centroid. |
 | A-12 | The engine centre of gravity is 48 % of the nacelle length behind the inlet. It follows from the position in the WP3 report, read by eye from the drawing. | Sets the engine arm `d`. | The report does not define the frame origin. The engine term of the torque changes in proportion to `d`. |
 | A-8 | The engine, its pylon and its thrust act at one span station. The thrust line is at `h_thrust` below the shear centre. | Point loads in scripts 3 and 4. | Reader, Appendix A.3 gives the thrust direction. |
 | A-9 | The axial force is not computed. | No axial force diagram. | The reader lists the axial force in deliverable (a). The report states that this design omits it. |
+| A-13 | The thrust is zero at the V-n points of script 4. | No thrust bending moment `M_j`. | The thrust moment `T sin(Λ) h_thrust` is at most about 25 kN m (take-off thrust), about 1.5 % of the root moment. |
 | A-10 | `lift.csv` holds the VSPAERO strips moved to the global stations (monotone cubic, 0 at the tip). Scripts 3 and 4 interpolate linearly between stations. | `scipy.integrate` runs on a continuous function. | The 2° dihedral projection of `y` is neglected (`cos 2° = 0.9994`). The check in section 5 shows the effect (−0.14 % at MTOW cruise). |
 
 ---
@@ -356,8 +381,9 @@ python wp4/scripts/wp41_aoa_grid.py            (optional: CL and alpha over weig
 python wp4/scripts/wp41_cm_plots.py            (optional: CM against CL, spanwise cm per Mach)
 python wp4/scripts/wp41_weight.py --case LC-1
 python wp4/scripts/wp41_torsion.py       --case LC-1 LC-2
-python wp4/scripts/wp41_shear_moment.py  --case LC-1 LC-2
+python wp4/scripts/wp43_vn.py                  (V-n points, before script 4)
+python wp4/scripts/wp41_bending_moments.py     (all V-n points; no arguments)
 ```
 
 Always call Python through the project environment (`<env>\python.exe`).
-The two cases of scripts 3 and 4 are the critical positive-`n` and negative-`n` cases from WP4.3.
+The two cases of script 3 are the critical positive-`n` and negative-`n` cases from WP4.3.

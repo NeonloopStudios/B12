@@ -440,3 +440,94 @@ class TorqueTable:
             n=_meta_float(meta, "n", path),
             y_m=cols[0], t_prime_nmpm=cols[1], torque_nm=cols[2],
         )
+
+
+# --- vn_points.csv (written by WP4.3, read here) ---
+
+VN_POINT_COLUMNS: Final[tuple[str, ...]] = (
+    "mass", "mass_kg", "altitude_m", "point", "n", "v_eas_ms", "v_tas_ms", "mach", "cl",
+)
+
+# Mass names of the WP4.3 diagrams and the matching WP4.1 mass case
+# (configs/wp41/load_cases.py, MassCase).
+VN_MASS_CASES: Final[dict[str, str]] = {"MTOM": "mtow", "MZFM": "no_fuel", "OEM": "oew"}
+
+
+@dataclass(frozen=True)
+class VnPoint:
+    """One corner point of a WP4.3 manoeuvre diagram (out/wp43/vn_points.csv).
+
+    Attributes:
+        mass: Mass name of the diagram: MTOM, MZFM or OEM.
+        mass_kg: Aircraft mass [kg].
+        altitude_m: ISA altitude [m].
+        point: Corner name, for example A.
+        n: Load factor [-].
+        v_eas_ms: Equivalent airspeed [m/s].
+        v_tas_ms: True airspeed [m/s].
+        mach: Mach number [-].
+        cl: Wing lift coefficient n W / (q S) [-].
+    """
+
+    mass: str
+    mass_kg: float
+    altitude_m: float
+    point: str
+    n: float
+    v_eas_ms: float
+    v_tas_ms: float
+    mach: float
+    cl: float
+
+    def __post_init__(self) -> None:
+        if self.mass not in VN_MASS_CASES:
+            raise ContractError(
+                f"vn_points.csv: mass {self.mass!r} is not one of {sorted(VN_MASS_CASES)}"
+            )
+        if not (self.mass_kg > 0.0 and self.v_eas_ms > 0.0 and np.isfinite(self.n)):
+            raise ContractError(
+                f"vn_points.csv: point {self.mass} {self.altitude_m} m {self.point}: "
+                f"mass_kg = {self.mass_kg}, v_eas = {self.v_eas_ms}, n = {self.n}"
+            )
+
+    @property
+    def mass_case(self) -> str:
+        """WP4.1 mass case of the diagram (oew, mtow or no_fuel)."""
+        return VN_MASS_CASES[self.mass]
+
+    @property
+    def name(self) -> str:
+        """Identifier, for example MZFM_0m_A (also the output file name)."""
+        return f"{self.mass}_{self.altitude_m:.0f}m_{self.point}"
+
+
+def read_vn_points(path: Path) -> tuple[VnPoint, ...]:
+    """Read out/wp43/vn_points.csv (plain CSV: one column line, then the rows).
+
+    Raises:
+        ContractError: If the column names differ or a value is not valid.
+        OSError: If the file cannot be read.
+    """
+    with path.open(newline="", encoding="utf-8") as stream:
+        rows = list(csv.reader(stream))
+    if not rows or tuple(rows[0]) != VN_POINT_COLUMNS:
+        found = tuple(rows[0]) if rows else ()
+        raise ContractError(f"{path}: columns {found}, expected {VN_POINT_COLUMNS}")
+    points = []
+    for row in rows[1:]:
+        if len(row) != len(VN_POINT_COLUMNS):
+            raise ContractError(f"{path}: row {row} has {len(row)} fields")
+        try:
+            values = [float(v) for v in (row[1], row[2], *row[4:])]
+        except ValueError as exc:
+            raise ContractError(f"{path}: row {row} holds a non-number: {exc}") from exc
+        points.append(
+            VnPoint(
+                mass=row[0], mass_kg=values[0], altitude_m=values[1], point=row[3],
+                n=values[2], v_eas_ms=values[3], v_tas_ms=values[4], mach=values[5],
+                cl=values[6],
+            )
+        )
+    if not points:
+        raise ContractError(f"{path}: no V-n points")
+    return tuple(points)
