@@ -63,7 +63,8 @@ def test_torsion_inputs_f_sc_outside_unit_interval_raises(f_sc: float) -> None:
 
 def test_torsion_inputs_design_values_are_set_and_inside_the_chord() -> None:
     assert TORSION_INPUTS.require_f_sc() == pytest.approx(0.4337186)
-    assert 0.0 < TORSION_INPUTS.h_thrust_m < 0.8
+    assert TORSION_INPUTS.h_thrust_m > 0.8
+    assert TORSION_INPUTS.h_thrust_m == pytest.approx(0.8110)
 
 
 @pytest.mark.parametrize(

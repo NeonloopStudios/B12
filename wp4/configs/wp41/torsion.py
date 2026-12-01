@@ -51,8 +51,9 @@ class TorsionInputs:
 # from wp42.centroid.centroid_wingbox with configs/wp42/wingbox.py: 0.43371858.
 # The reader allows the shear centre at the centroid (assumption A-6).
 # h_thrust_m: the engine axis is 0.8 m below the local chord line at y = 4.4 m
-# (wp3/configs/vsp_model.yaml, nacelle_position.axis_below_chord_m). The
-# centroid lies 0.0038464 c below the chord line (centroid_z of centroid_wingbox,
-# c = 2.8708 m at y = 4.4 m), so h_thrust = 0.8 - 0.0038464 * 2.8708 = 0.7890 m.
-# UNVERIFIED: the sign of centroid_z (z positive up) is not documented there.
-TORSION_INPUTS: Final[TorsionInputs] = TorsionInputs(f_sc=0.4337186, h_thrust_m=0.7890)
+# (wp3/configs/vsp_model.yaml, nacelle_position.axis_below_chord_m). WP4.2
+# (configs/wp42/wingbox.py) uses z positive down (verified against
+# wp2/airfoils/NASA_SC(2)-0712.dat and wp4/scripts/wp42_torsion.py), so
+# centroid_z = -0.0038464 c lies above the chord line. With c = 2.8708 m at
+# y = 4.4 m, h_thrust = 0.8 + 0.0038464 * 2.8708 = 0.8110 m.
+TORSION_INPUTS: Final[TorsionInputs] = TorsionInputs(f_sc=0.4337186, h_thrust_m=0.8110)
