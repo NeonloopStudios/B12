@@ -22,12 +22,12 @@ from src.wp42.torsional_displacement import (
 # 1. Load spanwise stations and torque distribution from WP4.1 CSV first
 #    (must run before compute_J_distribution so y_stations is defined)
 OUT_DIR = "out"  # change to "output" if needed
-LOAD_CASE = "LC-2"
+LOAD_CASE = "LC-1"
 csv_path = _WP4_DIR / OUT_DIR / "wp41" / LOAD_CASE / "torque.csv"
 y_stations, t_prime_stations, T_stations, case_meta = load_torque_csv(csv_path)
 
 # 2. Material shear modulus [Pa] and elastic-axis sweep angle [rad]
-G = MATERIAL.shear_modulus_pa
+G = MATERIAL.shear_modulus_pa/WINGBOX_GEOM.safety_factor
 sweep_ea_rad = getattr(WINGBOX_GEOM, "sweep_ea_rad", 0.0)  # <-- set np.radians(...) if not in WINGBOX_GEOM
 dat_to_c = WINGBOX_GEOM.airfoil_tmax_c/WINGBOX_GEOM.airfoil_tmax_dat
 # 3. Compute torsional constant J[y] and stiffness GJ[y] across all stations
