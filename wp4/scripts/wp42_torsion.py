@@ -19,15 +19,16 @@ from src.wp42.torsional_displacement import (
     load_torque_csv,
 )
 
-# 1. Load spanwise stations and torque distribution from WP4.1 CSV first
-#    (must run before compute_J_distribution so y_stations is defined)
+# 1. Load spanwise stations and torque distribution from WP4.1 CSV first,
+#    scaling internal torque by the safety factor
 OUT_DIR = "out"  # change to "output" if needed
-LOAD_CASE = "LC-2"
+LOAD_CASE = "LC-1"
 csv_path = _WP4_DIR / OUT_DIR / "wp41" / LOAD_CASE / "torque.csv"
 y_stations, t_prime_stations, T_stations, case_meta = load_torque_csv(csv_path)
+T_stations_ult = T_stations * WINGBOX_GEOM.safety_factor
 
 # 2. Material shear modulus [Pa] and .dat-to-chord scale (equivalent unswept wing)
-G = MATERIAL.shear_modulus_pa / WINGBOX_GEOM.safety_factor
+G = MATERIAL.shear_modulus_pa
 dat_to_c = WINGBOX_GEOM.airfoil_tmax_c / WINGBOX_GEOM.airfoil_tmax_dat
 
 # 3. Compute torsional constant J[y] and stiffness GJ[y] across all stations
@@ -52,7 +53,7 @@ J_func = torsion_data["J_func"]      # Exact callable J(y) [m^4] for scipy.integ
 #    splitting across the point-torque step jump at y = 4.40 m
 theta_tot, theta_deg = compute_twist(
     y_stations=y_stations,
-    T_stations=T_stations,
+    T_stations=T_stations_ult,
     G=G,
     J_func=J_func,
 )
