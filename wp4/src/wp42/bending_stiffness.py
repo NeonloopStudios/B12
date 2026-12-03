@@ -3,12 +3,26 @@
 # Created: 2026-11-24
 """WP4.2: calculation of the I_xx bending stiffness of the wingbox."""
 
-import math as m
-import numpy as np
-import scipy as sp
-from src.wp42 import chord
+from __future__ import annotations
 
-def I_xx(points: [tuple], y: float, t_sp: float, t_sk: float, centroid: tuple, dat_to_c: float, stringers: (list, list), stringer_area: float, halfspan: float):
+import math as m
+from collections.abc import Sequence
+
+import scipy as sp
+from wp42 import chord
+
+
+def I_xx(
+    points: Sequence[tuple[float, float]],
+    y: float,
+    t_sp: float,
+    t_sk: float,
+    centroid: tuple[float, float],
+    dat_to_c: float,
+    stringers: tuple[Sequence[int], Sequence[int]],
+    stringer_area: float,
+    halfspan: float,
+) -> float:
     """
     points must be given sequentially in CW or CCW order for any non-intersecting quadrilateral
     returns second area moment (in m^4) against bending about xx as a function of:
@@ -19,7 +33,7 @@ def I_xx(points: [tuple], y: float, t_sp: float, t_sk: float, centroid: tuple, d
 
     assumption: skin stringers are distributed uniformly, thus, their Steiner terms are taken at mid_z
     """
-    I_xx = 0
+    I_xx_val = 0.0
     s = sp.interpolate.interp1d(stringers[1], stringers[0], kind="previous", fill_value="extrapolate")
 
     for i in range(4):
@@ -37,11 +51,11 @@ def I_xx(points: [tuple], y: float, t_sp: float, t_sk: float, centroid: tuple, d
 
         local_term = t * length * delta_z**2 / 12
         parallel_term = t * length * (mid_z - centroid[1]*c)**2
-        I_xx += local_term + parallel_term
+        I_xx_val += local_term + parallel_term
 
         #for skin segments
         if i%2!=0:
             stringer_term = (stringer_area / (1000**2)) * (mid_z - centroid[1]*c)**2
-            I_xx += stringer_term * s(100*y/halfspan)
+            I_xx_val += stringer_term * float(s(100*y/halfspan))
 
-    return I_xx
+    return I_xx_val

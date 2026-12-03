@@ -3,29 +3,29 @@
 # Created: 2026-11-26
 """WP4.2: plots of internal moment, bending stiffness, and vertical displacement."""
 
-from typing import Callable, Sequence
+from __future__ import annotations
+
+from collections.abc import Callable, Sequence
+
 import matplotlib.pyplot as plt
 import numpy as np
+import numpy.typing as npt
+from matplotlib.figure import Figure
 from scipy.interpolate import make_interp_spline
 
+
 def bending_plot(
-    b_station: [float],
-    m_station: [float],
-    I_xx: Callable[y],
-    v: [float],
+    b_station: Sequence[float] | npt.NDArray[np.float64],
+    m_station: Sequence[float] | npt.NDArray[np.float64],
+    I_xx: Callable[[float], float],
+    v: Sequence[float] | npt.NDArray[np.float64],
     num_smooth_points: int = 300,
     figsize: tuple[float, float] = (8.0, 9.0),
-) -> plt.Figure:
-    
-    b = np.asarray(b_station, dtype=float)
-    m = np.asarray(m_station, dtype=float)
-    try:
-        i_vals = np.asarray(I_xx(b), dtype=float)
-        if i_vals.shape != b.shape:
-            i_vals = np.asarray([I_xx(float(bi)) for bi in b], dtype=float)
-    except TypeError:
-        i_vals = np.asarray([I_xx(float(bi)) for bi in b], dtype=float)
-    v_vals = np.asarray(v, dtype=float)
+) -> Figure:
+    b = np.asarray(b_station, dtype=np.float64)
+    m = np.asarray(m_station, dtype=np.float64)
+    i_vals = np.asarray([I_xx(float(bi)) for bi in b], dtype=np.float64)
+    v_vals = np.asarray(v, dtype=np.float64)
 
     if not (len(b) == len(m) == len(i_vals) == len(v_vals)):
         raise ValueError(
@@ -40,12 +40,12 @@ def bending_plot(
     i_vals = i_vals[order]
     v_vals = v_vals[order]
 
-    b_smooth = np.linspace(b.min(), b.max(), num_smooth_points)
+    b_smooth = np.linspace(float(b.min()), float(b.max()), num_smooth_points)
 
-    def smooth_curve(y_vals: np.ndarray) -> np.ndarray:
+    def smooth_curve(y_vals: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
         k = min(3, len(b) - 1)
         spline = make_interp_spline(b, y_vals, k=k)
-        return spline(b_smooth)
+        return np.asarray(spline(b_smooth), dtype=np.float64)
 
     m_smooth = smooth_curve(m)
     i_smooth = smooth_curve(i_vals)

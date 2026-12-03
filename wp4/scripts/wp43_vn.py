@@ -121,7 +121,7 @@ def main() -> None:
                     p.name, p.n, p.v_eas_ms, p.mach, p.cl,
                 )
     points_path = settings.OUT_DIR / "vn_points.csv"
-    with points_path.open("w", newline="") as f:
+    with points_path.open("w", newline="", encoding="utf-8") as f:
         out = csv.writer(f)
         out.writerow(POINTS_HEADER)
         out.writerows(rows)

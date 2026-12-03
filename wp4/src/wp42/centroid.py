@@ -3,19 +3,25 @@
 # Created: 2026-11-19
 """WP4.2: centroid calculations from wingbox edge coordinates."""
 
-import math as m
-import numpy as np 
+from __future__ import annotations
 
-def centroid_quad(points: [tuple], tmax_ul: float, tmax_c: float):
+from collections.abc import Sequence
+
+
+def centroid_quad(
+    points: Sequence[tuple[float, float]],
+    tmax_ul: float,
+    tmax_c: float,
+) -> tuple[tuple[float, float], float]:
     """
     points must be given sequentially in CW or CCW order for any non-intersecting quadrilateral
     returns in this order: centroid x, centroid z, area; last two as fractions of chord
     tmax_ul is the max unitless (dat-format) thickness
     tmax_c is the max thickness as a frac of the chord
     """
-    area = 0
-    cx = 0
-    cz = 0
+    area = 0.0
+    cx = 0.0
+    cz = 0.0
 
     for i in range(4):
         ctr = i+1

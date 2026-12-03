@@ -11,6 +11,7 @@ import copy
 import math
 from pathlib import Path
 import sys
+from typing import Any
 
 # Locate the project root ('wp4') containing 'src' regardless of test subfolder depth
 _WP4_DIR = next(p for p in Path(__file__).resolve().parents if (p / "src").is_dir())
@@ -21,7 +22,7 @@ for _path in (str(_WP4_DIR), str(_WP4_DIR / "src")):
 import numpy as np
 import pytest
 
-from src.wp42.torsional_displacement import (
+from wp42.torsional_displacement import (
     compute_J_distribution,
     compute_twist,
     dtheta_dy,
@@ -189,7 +190,6 @@ def test_single_cell_rectangular_analytical_benchmark() -> None:
         t_spars=[t, t],
         t_top=t,
         t_bot=t,
-        sweep_ea_rad=0.0,
     )
 
     width = 0.7 - 0.2  # 0.5 m
@@ -242,7 +242,6 @@ def test_asymmetric_trapezoidal_single_cell_box() -> None:
         t_spars=[t_front, t_rear],
         t_top=t_top,
         t_bot=t_bot,
-        sweep_ea_rad=0.0,
     )
 
     dx = 0.65 - 0.15
@@ -377,7 +376,6 @@ def test_asymmetric_multicell_equilibrium_compatibility_and_reference(
         t_spars=t_spars,
         t_top=t_top,
         t_bot=t_bot,
-        sweep_ea_rad=0.0,
     )
 
     ref_J, ref_q, ref_areas = _independent_bredt_batho_solver(
@@ -408,95 +406,7 @@ def test_asymmetric_multicell_equilibrium_compatibility_and_reference(
 
 
 # ---------------------------------------------------------------------------
-# 5. Swept-Wing Projection (sweep_ea_rad = pi/6)
-# ---------------------------------------------------------------------------
-
-
-def test_swept_wing_projection_and_elastic_axis_path_length() -> None:
-    """Verify sweep = pi/6 scales section widths by cos(30 deg) and twist by 1/cos(30 deg)."""
-    sweep = math.pi / 6.0  # 30 degrees
-    cos_30 = math.cos(sweep)
-
-    x_spars = [0.2, 0.45, 0.7]
-    z_ft, z_fb = -0.06, 0.05
-    z_rt, z_rb = -0.04, 0.03
-    t_spars = [0.005, 0.003, 0.004]
-    t_top = [0.003, 0.0025]
-    t_bot = [0.0028, 0.0022]
-
-    J_unswept, _, areas_unswept = multicell_geometry(
-        x_spars, z_ft, z_fb, z_rt, z_rb, t_spars, t_top, t_bot, sweep_ea_rad=0.0
-    )
-    J_swept, q_swept, areas_swept = multicell_geometry(
-        x_spars, z_ft, z_fb, z_rt, z_rb, t_spars, t_top, t_bot, sweep_ea_rad=sweep
-    )
-
-    # Horizontal cell widths scale by cos(30 deg) while vertical heights stay unchanged
-    assert areas_swept == pytest.approx(areas_unswept * cos_30, rel=1e-12), (
-        "Swept perpendicular cross-section areas must scale by cos(sweep_ea_rad)."
-    )
-
-    ref_J_swept, ref_q_swept, _ = _independent_bredt_batho_solver(
-        x_spars, z_ft, z_fb, z_rt, z_rb, t_spars, t_top, t_bot, sweep_ea_rad=sweep
-    )
-    assert J_swept == pytest.approx(ref_J_swept, rel=1e-11)
-    assert q_swept == pytest.approx(ref_q_swept, rel=1e-11)
-
-    # Check additional 1/cos(30 deg) elastic-axis path-length factor in dtheta_dy & compute_twist
-    G = 26.0e9
-    c0 = 2.0
-    T0 = 15_000.0
-    L = 8.0
-    J_perp_phys = J_swept * (c0**3)
-
-    rate_swept = dtheta_dy(
-        y=3.0,
-        T_func=lambda _y: T0,
-        G=G,
-        J_func=lambda _y: J_perp_phys,
-        sweep_ea_rad=sweep,
-    )
-    rate_same_J_no_path_factor = dtheta_dy(
-        y=3.0,
-        T_func=lambda _y: T0,
-        G=G,
-        J_func=lambda _y: J_perp_phys,
-        sweep_ea_rad=0.0,
-    )
-    assert rate_swept == pytest.approx(rate_same_J_no_path_factor / cos_30, rel=1e-12), (
-        "dtheta/dy must include the 1/cos(sweep_ea_rad) elastic-axis arc-length factor."
-    )
-
-    y_grid = np.linspace(0.0, L, 101)
-    T_grid = np.full_like(y_grid, T0)
-
-    theta_rad_swept, theta_deg_swept = compute_twist(
-        y_grid, T_grid, G=G, J_func=lambda _y: J_perp_phys, sweep_ea_rad=sweep
-    )
-    theta_rad_unswept, _ = compute_twist(
-        y_grid,
-        T_grid,
-        G=G,
-        J_func=lambda _y: J_unswept * (c0**3),
-        sweep_ea_rad=0.0,
-    )
-
-    expected_tip_swept = (T0 * L) / (G * J_perp_phys * cos_30)
-    assert theta_rad_swept[-1] == pytest.approx(expected_tip_swept, rel=1e-10), (
-        f"Swept tip twist violated: expected {expected_tip_swept:.10e} rad, "
-        f"got {theta_rad_swept[-1]:.10e} rad."
-    )
-    assert theta_deg_swept[-1] == pytest.approx(math.degrees(expected_tip_swept), rel=1e-10)
-
-    # Combined ratio of swept twist to unswept twist
-    expected_ratio = J_unswept / (J_swept * cos_30)
-    assert (theta_rad_swept[-1] / theta_rad_unswept[-1]) == pytest.approx(
-        expected_ratio, rel=1e-10
-    )
-
-
-# ---------------------------------------------------------------------------
-# 6. Spanwise Scaling Laws on a Linearly Tapered Wing
+# 5. Spanwise Scaling Laws on a Linearly Tapered Wing
 # ---------------------------------------------------------------------------
 
 
@@ -506,7 +416,6 @@ def test_spanwise_taper_scaling_laws() -> None:
     c_root = 4.2
     c_tip = 1.5
     G = 27.0e9
-    sweep = math.radians(18.0)
 
     def chord_func(y: float) -> float:
         return c_root - (c_root - c_tip) * (y / L)
@@ -519,7 +428,7 @@ def test_spanwise_taper_scaling_laws() -> None:
     t_bot = [0.0026, 0.0020]
 
     J_norm, q_unit_norm, _ = multicell_geometry(
-        x_spars, z_ft, z_fb, z_rt, z_rb, t_spars, t_top, t_bot, sweep_ea_rad=sweep
+        x_spars, z_ft, z_fb, z_rt, z_rb, t_spars, t_top, t_bot
     )
 
     y_stations = np.linspace(0.0, L, 25)
@@ -535,7 +444,6 @@ def test_spanwise_taper_scaling_laws() -> None:
         z_rear_top_norm=z_rt,
         z_rear_bot_norm=z_rb,
         G=G,
-        sweep_ea_rad=sweep,
     )
 
     for key in ("y", "J", "GJ", "J_func", "GJ_func", "q_unit"):
@@ -578,8 +486,6 @@ def test_exact_calculus_twist_constant_and_linear_torque() -> None:
     L = 10.0
     c0 = 2.5
     G = 28.0e9
-    sweep = math.radians(20.0)
-    cos_sw = math.cos(sweep)
 
     J_norm, _, _ = multicell_geometry(
         x_spars_norm=[0.2, 0.65],
@@ -590,7 +496,6 @@ def test_exact_calculus_twist_constant_and_linear_torque() -> None:
         t_spars=[0.005, 0.004],
         t_top=0.003,
         t_bot=0.0025,
-        sweep_ea_rad=sweep,
     )
     J0 = J_norm * (c0**3)
     GJ0 = G * J0
@@ -598,17 +503,17 @@ def test_exact_calculus_twist_constant_and_linear_torque() -> None:
 
     y_stations = np.linspace(0.0, L, 201)
 
-    # Case A: Constant torque T(y) = T0 -> linear twist theta(y) = T0*y / (GJ*cos(Lambda))
+    # Case A: Constant torque T(y) = T0 -> linear twist theta(y) = T0*y / GJ
     T0_const = 45_000.0
     T_const = np.full_like(y_stations, T0_const)
     theta_rad_a, theta_deg_a = compute_twist(
-        y_stations, T_const, G=G, J_func=J_func, sweep_ea_rad=sweep
+        y_stations, T_const, G=G, J_func=J_func
     )
-    expected_rad_a = (T0_const * y_stations) / (GJ0 * cos_sw)
+    expected_rad_a = (T0_const * y_stations) / GJ0
 
     assert theta_rad_a[0] == 0.0, "Root boundary condition theta(0) = 0 violated."
     assert theta_rad_a == pytest.approx(expected_rad_a, rel=1e-9, abs=1e-14), (
-        "Constant-torque twist deviates from exact linear solution T0*y / (GJ*cos(Lambda))."
+        "Constant-torque twist deviates from exact linear solution T0*y / GJ."
     )
     assert theta_deg_a == pytest.approx(np.degrees(expected_rad_a), rel=1e-9, abs=1e-12)
 
@@ -616,9 +521,9 @@ def test_exact_calculus_twist_constant_and_linear_torque() -> None:
     T0_lin = 60_000.0
     T_linear = T0_lin * (1.0 - y_stations / L)
     theta_rad_b, theta_deg_b = compute_twist(
-        y_stations, T_linear, G=G, J_func=J_func, sweep_ea_rad=sweep
+        y_stations, T_linear, G=G, J_func=J_func
     )
-    expected_rad_b = (T0_lin / (GJ0 * cos_sw)) * (
+    expected_rad_b = (T0_lin / GJ0) * (
         y_stations - (y_stations**2) / (2.0 * L)
     )
 
@@ -639,8 +544,6 @@ def test_step_discontinuity_and_near_duplicate_tip_coordinates() -> None:
     """Verify twist continuity across duplicate y-jump at 4.4 m and 1e-7 m tip spacing."""
     G = 27.0e9
     c0 = 2.0
-    sweep = math.radians(15.0)
-    cos_sw = math.cos(sweep)
 
     J_norm, _, _ = multicell_geometry(
         x_spars_norm=[0.2, 0.7],
@@ -651,7 +554,6 @@ def test_step_discontinuity_and_near_duplicate_tip_coordinates() -> None:
         t_spars=[0.005, 0.005],
         t_top=0.005,
         t_bot=0.005,
-        sweep_ea_rad=sweep,
     )
     GJ0 = G * J_norm * (c0**3)
 
@@ -683,7 +585,7 @@ def test_step_discontinuity_and_near_duplicate_tip_coordinates() -> None:
     )
 
     theta_rad, theta_deg = compute_twist(
-        y_stations, T_stations, G=G, J_func=lambda _y: J_norm * (c0**3), sweep_ea_rad=sweep
+        y_stations, T_stations, G=G, J_func=lambda _y: J_norm * (c0**3)
     )
 
     assert theta_rad.shape == y_stations.shape
@@ -704,11 +606,11 @@ def test_step_discontinuity_and_near_duplicate_tip_coordinates() -> None:
     )
 
     # Piecewise analytical integral
-    theta_at_jump = (T_inner * y_jump) / (GJ0 * cos_sw)
+    theta_at_jump = (T_inner * y_jump) / GJ0
     expected_rad = np.where(
         y_stations <= y_jump,
-        (T_inner * y_stations) / (GJ0 * cos_sw),
-        theta_at_jump + (T_outer * (y_stations - y_jump)) / (GJ0 * cos_sw),
+        (T_inner * y_stations) / GJ0,
+        theta_at_jump + (T_outer * (y_stations - y_jump)) / GJ0,
     )
 
     assert theta_rad == pytest.approx(expected_rad, rel=1e-7, abs=1e-14), (
@@ -848,20 +750,6 @@ def test_load_torque_csv_metadata_and_duplicate_jump_rows(tmp_path: Path) -> Non
         ),
         (
             {
-                "x_spars_norm": [0.2, 0.7],
-                "z_front_top_norm": -0.05,
-                "z_front_bot_norm": 0.05,
-                "z_rear_top_norm": -0.05,
-                "z_rear_bot_norm": 0.05,
-                "t_spars": [0.005, 0.005],
-                "t_top": 0.005,
-                "t_bot": 0.005,
-                "sweep_ea_rad": 1.8,
-            },
-            "non-physical sweep angle sweep_ea_rad > pi/2",
-        ),
-        (
-            {
                 "x_spars_norm": [0.2, 0.45, 0.7],
                 "z_front_top_norm": -0.05,
                 "z_front_bot_norm": 0.05,
@@ -914,7 +802,9 @@ def test_load_torque_csv_metadata_and_duplicate_jump_rows(tmp_path: Path) -> Non
         ),
     ],
 )
-def test_multicell_geometry_defensive_validation(kwargs: dict, reason: str) -> None:
+def test_multicell_geometry_defensive_validation(
+    kwargs: dict[str, Any], reason: str
+) -> None:
     """Verify invalid geometric or thickness inputs raise ValueError."""
     with pytest.raises(ValueError):
         multicell_geometry(**kwargs)
@@ -937,7 +827,7 @@ def test_inputs_are_not_mutated_in_place() -> None:
     T_orig = copy.deepcopy(T_in)
 
     multicell_geometry(
-        x_spars_in, -0.07, 0.05, -0.04, 0.03, t_spars_in, t_top_in, t_bot_in, sweep_ea_rad=0.2
+        x_spars_in, -0.07, 0.05, -0.04, 0.03, t_spars_in, t_top_in, t_bot_in
     )
     dist = compute_J_distribution(
         y_in,
@@ -951,9 +841,8 @@ def test_inputs_are_not_mutated_in_place() -> None:
         -0.04,
         0.03,
         G=27e9,
-        sweep_ea_rad=0.2,
     )
-    compute_twist(y_in, T_in, G=27e9, J_func=dist["J_func"], sweep_ea_rad=0.2)
+    compute_twist(y_in, T_in, G=27e9, J_func=dist["J_func"])
 
     assert x_spars_in == x_spars_orig, "x_spars_norm was mutated in place."
     assert t_spars_in == t_spars_orig, "t_spars was mutated in place."

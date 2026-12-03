@@ -3,27 +3,26 @@
 # Created: 2026-11-19
 """WP4.2: Torsional displacement calculations."""
 
-from scipy import interpolate, integrate
-import numpy as np
-from src.wp42 import chord
-from typing import Callable, Sequence, Union
+from __future__ import annotations
+
+from collections.abc import Callable, Sequence
 from pathlib import Path
+from typing import TypedDict
+
+import numpy as np
+import numpy.typing as npt
+from scipy import integrate, interpolate
 
 
-def perimeter_per_chord(y_pos, x1, y1, y2, x2, y3, y4):
-    # Normalised value for the lengths of the perimeter
-    chordwise_length_top = np.sqrt((x2 - x1) ** 2 + (y3 - y1) ** 2)
-    chordwise_length_right = np.sqrt((y4 - y3) ** 2)
-    chordwise_length_bottom = np.sqrt((x2 - x1) ** 2 + (y4 - y2) ** 2)
-    chordwise_length_left = np.sqrt((y2 - y1) ** 2)
+class JDistribution(TypedDict):
+    """Torsional stiffness distribution and exact callables along the half-span."""
 
-    # Total value based on chord length
-    length_bottom = chordwise_length_bottom * chord.chord(y=y_pos)
-    length_left = chordwise_length_left * chord.chord(y=y_pos)
-    length_right = chordwise_length_right * chord.chord(y=y_pos)
-    length_top = chordwise_length_top * chord.chord(y=y_pos)
-
-    return length_bottom, length_left, length_right, length_top
+    y: npt.NDArray[np.float64]
+    J: npt.NDArray[np.float64]
+    GJ: npt.NDArray[np.float64]
+    J_func: Callable[[float], float]
+    GJ_func: Callable[[float], float]
+    q_unit: npt.NDArray[np.float64]
 
 
 def multicell_geometry(
@@ -33,9 +32,9 @@ def multicell_geometry(
     z_rear_top_norm: float,
     z_rear_bot_norm: float,
     t_spars: Sequence[float],
-    t_top: Union[float, Sequence[float]],
-    t_bot: Union[float, Sequence[float]],
-) -> tuple[float, np.ndarray, np.ndarray]:
+    t_top: float | Sequence[float],
+    t_bot: float | Sequence[float],
+) -> tuple[float, npt.NDArray[np.float64], npt.NDArray[np.float64]]:
     """
     Solves the Appendix D.1.3 torsion system at unit chord (c = 1.0 m) and unit
     torque (T = 1.0 N*m) for an irregular asymmetric trapezoidal wing box with
@@ -108,23 +107,23 @@ def multicell_geometry(
 
 
 def compute_J_distribution(
-    y_stations: Sequence[float],
+    y_stations: Sequence[float] | npt.NDArray[np.float64],
     chord_func: Callable[[float], float],
     x_spars_norm: Sequence[float],
     t_spars: Sequence[float],
-    t_top: Union[float, Sequence[float]],
-    t_bot: Union[float, Sequence[float]],
+    t_top: float | Sequence[float],
+    t_bot: float | Sequence[float],
     z_front_top_norm: float,
     z_front_bot_norm: float,
     z_rear_top_norm: float,
     z_rear_bot_norm: float,
     G: float,
-) -> dict:
+) -> JDistribution:
     """
     Computes the torsional constant J[y] across all spanwise stations y_stations
     and returns exact callables J(y) and GJ(y) for scipy.integrate.quad.
     """
-    y_arr = np.asarray(y_stations, dtype=float)
+    y_arr = np.asarray(y_stations, dtype=np.float64)
 
     J_norm, q_unit_norm, _ = multicell_geometry(
         x_spars_norm=x_spars_norm,
@@ -137,12 +136,15 @@ def compute_J_distribution(
         t_bot=t_bot,
     )
 
-    c_arr = np.array([float(chord_func(float(y))) for y in y_arr], dtype=float)
+    c_arr = np.array([float(chord_func(float(y))) for y in y_arr], dtype=np.float64)
     J_arr = J_norm * (c_arr ** 3)
     q_unit_arr = q_unit_norm[np.newaxis, :] / (c_arr[:, np.newaxis] ** 2)
 
-    J_func = lambda y: J_norm * (float(chord_func(float(y))) ** 3)
-    GJ_func = lambda y: float(G) * J_norm * (float(chord_func(float(y))) ** 3)
+    def J_func(y: float) -> float:
+        return J_norm * (float(chord_func(float(y))) ** 3)
+
+    def GJ_func(y: float) -> float:
+        return float(G) * J_norm * (float(chord_func(float(y))) ** 3)
 
     return {
         "y": y_arr,
@@ -154,16 +156,28 @@ def compute_J_distribution(
     }
 
 
-def dtheta_dy(y: float, T_func, G: float, J_func) -> float:
+def dtheta_dy(
+    y: float,
+    T_func: Callable[[float], float],
+    G: float,
+    J_func: Callable[[float], float],
+) -> float:
     T_y = float(T_func(y))
     J_y = float(J_func(y))
     return T_y / (G * J_y)
 
 
-def load_torque_csv(csv_path: Union[str, Path]) -> tuple[np.ndarray, np.ndarray, np.ndarray, dict]:
+def load_torque_csv(
+    csv_path: str | Path,
+) -> tuple[
+    npt.NDArray[np.float64],
+    npt.NDArray[np.float64],
+    npt.NDArray[np.float64],
+    dict[str, str],
+]:
     """Reads WP4.1 torque CSV (wp41.torque.v1), preserving step jumps at duplicate y_m rows."""
-    metadata = {}
-    rows = []
+    metadata: dict[str, str] = {}
+    rows: list[list[float]] = []
 
     with Path(csv_path).open("r", encoding="utf-8") as f:
         for line in f:
@@ -177,16 +191,16 @@ def load_torque_csv(csv_path: Union[str, Path]) -> tuple[np.ndarray, np.ndarray,
                 continue
             rows.append([float(val) for val in line.split(",")])
 
-    data = np.asarray(rows, dtype=float)
+    data = np.asarray(rows, dtype=np.float64)
     return data[:, 0], data[:, 1], data[:, 2], metadata
 
 
 def compute_twist(
-    y_stations: Sequence[float],
-    T_stations: Sequence[float],
+    y_stations: Sequence[float] | npt.NDArray[np.float64],
+    T_stations: Sequence[float] | npt.NDArray[np.float64],
     G: float,
     J_func: Callable[[float], float],
-) -> tuple[np.ndarray, np.ndarray]:
+) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
     """
     Integrates dtheta_dy from y = 0 (theta(0) = 0) across all stations using
     scipy.integrate.quad, splitting across point-torque jumps (duplicate y values).

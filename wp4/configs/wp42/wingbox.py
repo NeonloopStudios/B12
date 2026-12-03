@@ -5,7 +5,6 @@
 
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass
 from typing import Final
 
@@ -16,16 +15,16 @@ class WingboxGeometry:
     (x,z) points describe geometry; x-coord is as a fraction of chord, z-coord is in dat units
     points must be given sequentially in CCW order starting from negative z-dir on the front spar
     """
-    points: [tuple]
+    points: list[tuple[float, float]]
     airfoil_tmax_dat: float #max thickness of the airfoil in dat file units
     airfoil_tmax_c: float
     safety_factor: float
     spar_thickness: float
     skin_thickness: float
-    stringers: (list, list) #first list is nr of stringer; second is percent of half-span from 0 to 100
+    stringers: tuple[list[int], list[int]] #first list is nr of stringer; second is percent of half-span from 0 to 100
     stringer_area: float
-    vertical_stiffeners_chordwise_pos: list
-    vertical_stiffeners_thickness: list
+    vertical_stiffeners_chordwise_pos: list[float]
+    vertical_stiffeners_thickness: list[float]
 
 WINGBOX_GEOM: Final[WingboxGeometry] = WingboxGeometry(
     points = [(0.2, -5.4), (0.2, 5.46), (0.7, 2.8), (0.7, -4.51)],

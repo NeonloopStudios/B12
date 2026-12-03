@@ -3,7 +3,10 @@
 # Created: 2026-11-26
 """Material properties configuration for Aluminum 2024-T81 (WP4 & WP5)."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass
+from typing import Final
 
 
 @dataclass(frozen=True)
@@ -28,7 +31,7 @@ class IsotropicMaterial:
     shear_ultimate_pa: float     # F_su [Pa] (WP5.1 web shear strength)
 
 
-AL2024_T81 = IsotropicMaterial(
+AL2024_T81: Final[IsotropicMaterial] = IsotropicMaterial(
     name="AL2024-T81",
     # Physical properties (ASM Handbook Vol. 2; MMPDS-01 Sec. 3.2.3.0)
     density_kgm3=2780.0,           # 0.100 lb/in^3
@@ -43,4 +46,4 @@ AL2024_T81 = IsotropicMaterial(
 )
 
 # Active project material alias (mirrors `from configs.aircraft import WING`)
-MATERIAL = AL2024_T81
+MATERIAL: Final[IsotropicMaterial] = AL2024_T81

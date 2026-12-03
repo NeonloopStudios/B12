@@ -61,9 +61,13 @@ class WingGeometry:
         if not 0.0 < self.taper <= 1.0:
             raise ValueError(f"taper must be in (0, 1], got {self.taper}")
         if not -60.0 < self.sweep_c4_deg < 60.0:
-            raise ValueError(f"sweep_c4_deg must be in (-60, 60), got {self.sweep_c4_deg}")
+            raise ValueError(
+                f"sweep_c4_deg must be in (-60, 60), got {self.sweep_c4_deg}"
+            )
         if not -15.0 < self.dihedral_deg < 15.0:
-            raise ValueError(f"dihedral_deg must be in (-15, 15), got {self.dihedral_deg}")
+            raise ValueError(
+                f"dihedral_deg must be in (-15, 15), got {self.dihedral_deg}"
+            )
         if not 0.0 <= self.twist_axis_chord_fraction <= 1.0:
             raise ValueError(
                 "twist_axis_chord_fraction must be in [0, 1], "
@@ -145,7 +149,9 @@ class AircraftMasses:
                 f"engine_installed_kg ({self.engine_installed_kg}) must be >= "
                 f"engine_dry_kg ({self.engine_dry_kg})"
             )
-        if not self.engine_count * self.engine_installed_kg + self.wing_kg < self.oem_kg:
+        if not (
+            self.engine_count * self.engine_installed_kg + self.wing_kg < self.oem_kg
+        ):
             raise ValueError(
                 f"{self.engine_count} engines ({self.engine_installed_kg} kg each) "
                 f"plus wing ({self.wing_kg} kg) exceed the OEM ({self.oem_kg} kg)"

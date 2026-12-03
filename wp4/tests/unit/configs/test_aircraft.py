@@ -83,3 +83,24 @@ def test_engine_position_not_positive_raises(y_m: float) -> None:
 def test_check_engine_on_wing_outside_wing_raises(y_m: float) -> None:
     with pytest.raises(ValueError, match="between the fuselage side"):
         check_engine_on_wing(EnginePosition(y_m=y_m), WING)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"area_m2": 0.0},
+        {"area_m2": -5.0},
+        {"aspect_ratio": 0.0},
+        {"taper": 0.0},
+        {"taper": 1.2},
+        {"sweep_c4_deg": 60.0},
+        {"sweep_c4_deg": -60.0},
+        {"dihedral_deg": 15.0},
+        {"twist_axis_chord_fraction": -0.1},
+        {"twist_axis_chord_fraction": 1.1},
+        {"fuselage_diameter_m": -0.5},
+    ],
+)
+def test_wing_geometry_invalid_value_raises(change: dict[str, float]) -> None:
+    with pytest.raises(ValueError):
+        dataclasses.replace(WING, **change)  # type: ignore[arg-type]
