@@ -26,18 +26,55 @@ class WingboxGeometry:
     vertical_stiffeners_chordwise_pos: list[float]
     vertical_stiffeners_thickness: list[float]
 
-WINGBOX_GEOM: Final[WingboxGeometry] = WingboxGeometry(
+#Manufacturing cost-effective
+WINGBOX_GEOM_1: Final[WingboxGeometry] = WingboxGeometry(
     points = [(0.2, -5.4), (0.2, 5.46), (0.7, 2.8), (0.7, -4.51)],
     airfoil_tmax_dat = 11.97, #dat
     airfoil_tmax_c = 0.12,
     safety_factor = 1.5,
-    spar_thickness = 5, #mm
+    spar_thickness = 3, #mm
     skin_thickness = 4, #mm
     stringers = (
-        [4, 2, 1],
-        [0, 30, 60]
+        [0],
+        [0]
+    ),
+    stringer_area = 0, #mm^2
+    vertical_stiffeners_chordwise_pos = [],
+    vertical_stiffeners_thickness = []
+)
+
+#Minimized mass (bending-optimized)
+WINGBOX_GEOM_2: Final[WingboxGeometry] = WingboxGeometry(
+    points = [(0.2, -5.4), (0.2, 5.46), (0.7, 2.8), (0.7, -4.51)],
+    airfoil_tmax_dat = 11.97, #dat
+    airfoil_tmax_c = 0.12,
+    safety_factor = 1.5,
+    spar_thickness = 2, #mm
+    skin_thickness = 2, #mm
+    stringers = (
+        [10, 6, 2],
+        [0, 40, 60]
     ),
     stringer_area = 400, #mm^2
-    vertical_stiffeners_chordwise_pos = [0.4],
-    vertical_stiffeners_thickness = [2]
+    vertical_stiffeners_chordwise_pos = [],
+    vertical_stiffeners_thickness = []
 )
+
+#Lowered max stress in skin
+WINGBOX_GEOM_3: Final[WingboxGeometry] = WingboxGeometry(
+    points = [(0.2, -5.4), (0.2, 5.46), (0.7, 2.8), (0.7, -4.51)],
+    airfoil_tmax_dat = 11.97, #dat
+    airfoil_tmax_c = 0.12,
+    safety_factor = 1.5,
+    spar_thickness = 2, #mm
+    skin_thickness = 2, #mm
+    stringers = (
+        [10, 6, 2],
+        [0, 40, 60]
+    ),
+    stringer_area = 400, #mm^2
+    vertical_stiffeners_chordwise_pos = [0.35, 0.55],
+    vertical_stiffeners_thickness = [1, 1]
+)
+
+WINGBOX_GEOM: Final[WingboxGeometry] = WINGBOX_GEOM_3

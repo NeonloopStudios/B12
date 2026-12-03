@@ -52,7 +52,7 @@ def load_moment(path: Path) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.flo
     return (data[:, 0], data[:, 1])
 
 
-def displacement(path: Path, name: str, *, show: bool = True) -> float:
+def displacement(path: Path, name: str, *, show: bool = False) -> float:
     """
     Filename is for a file in out/wp41 and without the extension.
     """

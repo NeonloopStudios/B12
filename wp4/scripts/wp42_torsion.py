@@ -23,10 +23,9 @@ from wp42.torsional_displacement import (  # noqa: E402
 )
 
 
-def main() -> None:
+def main(load_case) -> None:
     # 1. Load spanwise stations and torque distribution from WP4.1 CSV first,
     #    scaling internal torque by the safety factor
-    load_case = "LC-1"
     csv_path = OUT_DIR / "wp41" / load_case / "torque.csv"
     y_stations, _t_prime_stations, T_stations, case_meta = load_torque_csv(csv_path)
     T_stations_ult = T_stations * WINGBOX_GEOM.safety_factor
@@ -79,4 +78,5 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    main("LC-1")
+    main("LC-2")
