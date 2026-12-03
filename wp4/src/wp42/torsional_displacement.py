@@ -35,7 +35,6 @@ def multicell_geometry(
     t_spars: Sequence[float],
     t_top: Union[float, Sequence[float]],
     t_bot: Union[float, Sequence[float]],
-    sweep_ea_rad: float = 0.0,
 ) -> tuple[float, np.ndarray, np.ndarray]:
     """
     Solves the Appendix D.1.3 torsion system at unit chord (c = 1.0 m) and unit
@@ -49,10 +48,6 @@ def multicell_geometry(
         raise ValueError("x_spars_norm must be a 1D sequence with at least 2 spars.")
     if np.any(np.diff(x_spars) <= 0.0):
         raise ValueError("x_spars_norm must be strictly increasing from front to rear.")
-
-    cos_sweep = float(np.cos(sweep_ea_rad))
-    if cos_sweep <= 0.0:
-        raise ValueError("sweep_ea_rad must be in (-pi/2, pi/2).")
 
     n_cells = len(x_spars) - 1
 
@@ -75,8 +70,8 @@ def multicell_geometry(
     if np.any(h_spars_norm <= 0.0):
         raise ValueError("Computed non-positive spar height; verify +z downwards sign convention.")
 
-    # Normalized cell widths perpendicular to the swept elastic axis (Appendix A.2)
-    w_cells_norm = np.diff(x_spars) * cos_sweep
+    # Normalized cell widths for equivalent unswept wing
+    w_cells_norm = np.diff(x_spars)
     s_top_norm = np.hypot(w_cells_norm, np.diff(z_top_norm))
     s_bot_norm = np.hypot(w_cells_norm, np.diff(z_bot_norm))
     cell_areas_norm = 0.5 * (h_spars_norm[:-1] + h_spars_norm[1:]) * w_cells_norm
@@ -124,7 +119,6 @@ def compute_J_distribution(
     z_rear_top_norm: float,
     z_rear_bot_norm: float,
     G: float,
-    sweep_ea_rad: float = 0.0,
 ) -> dict:
     """
     Computes the torsional constant J[y] across all spanwise stations y_stations
@@ -141,7 +135,6 @@ def compute_J_distribution(
         t_spars=t_spars,
         t_top=t_top,
         t_bot=t_bot,
-        sweep_ea_rad=sweep_ea_rad,
     )
 
     c_arr = np.array([float(chord_func(float(y))) for y in y_arr], dtype=float)
@@ -161,10 +154,10 @@ def compute_J_distribution(
     }
 
 
-def dtheta_dy(y: float, T_func, G: float, J_func, sweep_ea_rad: float = 0.0) -> float:
+def dtheta_dy(y: float, T_func, G: float, J_func) -> float:
     T_y = float(T_func(y))
     J_y = float(J_func(y))
-    return T_y / (G * J_y * float(np.cos(sweep_ea_rad)))
+    return T_y / (G * J_y)
 
 
 def load_torque_csv(csv_path: Union[str, Path]) -> tuple[np.ndarray, np.ndarray, np.ndarray, dict]:
@@ -193,7 +186,6 @@ def compute_twist(
     T_stations: Sequence[float],
     G: float,
     J_func: Callable[[float], float],
-    sweep_ea_rad: float = 0.0,
 ) -> tuple[np.ndarray, np.ndarray]:
     """
     Integrates dtheta_dy from y = 0 (theta(0) = 0) across all stations using
@@ -225,7 +217,7 @@ def compute_twist(
 
         if start == 0 and y_seg[0] > 0.0:
             theta_rad[0], _ = integrate.quad(
-                dtheta_dy, 0.0, float(y_seg[0]), args=(T_func, G, J_func, sweep_ea_rad), limit=100
+                dtheta_dy, 0.0, float(y_seg[0]), args=(T_func, G, J_func), limit=100
             )
 
         for k in range(start + 1, end):
@@ -236,7 +228,7 @@ def compute_twist(
                     dtheta_dy,
                     float(y_arr[k - 1]),
                     float(y_arr[k]),
-                    args=(T_func, G, J_func, sweep_ea_rad),
+                    args=(T_func, G, J_func),
                     limit=100,
                 )
                 theta_rad[k] = theta_rad[k - 1] + d_theta
