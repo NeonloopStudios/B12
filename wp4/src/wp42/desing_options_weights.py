@@ -4,21 +4,27 @@
 from __future__ import annotations
 
 import math
+import sys
+from pathlib import Path
+
+_WP4_DIR = Path(__file__).resolve().parents[2]
+sys.path[:0] = [str(_WP4_DIR), str(_WP4_DIR / "configs")]
 
 # Adjust to your package root: use `wp4.configs...` if you run from the
 # repo root, or `configs...` if you run from inside wp4/.
-from wp4.configs.mat_props import MATERIAL
-from wp4.configs.wp42.wingbox import (
+from configs.mat_props import MATERIAL
+from configs.wp42.wingbox import (
     WINGBOX_GEOM_1,
     WINGBOX_GEOM_2,
     WINGBOX_GEOM_3,
     WingboxGeometry,
 )
+from configs.aircraft import WING
 
-# Planform (WP3).
-C_ROOT = 3.66     # m
-C_TIP = 1.47      # m
-HALF_SPAN = 24.37 / 2  # m
+# Planform
+C_ROOT = WING.root_chord     # m
+C_TIP = C_ROOT * WING.taper     # m
+HALF_SPAN = math.sqrt(WING.aspect_ratio * WING.area_m2) / 2  # m
 
 # How the stringer count in the config is interpreted:
 #   2 -> "n stringers on the top skin AND n on the bottom skin"
