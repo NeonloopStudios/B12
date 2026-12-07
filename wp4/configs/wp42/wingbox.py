@@ -77,4 +77,4 @@ WINGBOX_GEOM_3: Final[WingboxGeometry] = WingboxGeometry(
     vertical_stiffeners_thickness = [1, 1]
 )
 
-WINGBOX_GEOM: Final[WingboxGeometry] = WINGBOX_GEOM_3
+WINGBOX_GEOM: Final[WingboxGeometry] = WINGBOX_GEOM_1
