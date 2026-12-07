@@ -15,6 +15,14 @@ from wp51.config import (
     WP51Config,
     load_config,
 )
+from wp51.normal_stress import (
+    BendingMomentTable,
+    SectionNormalStress,
+    SpanwiseNormalStress,
+    compute_spanwise_normal_stress,
+    load_wp4_bending_table,
+    section_normal_stress,
+)
 from wp51.section import (
     BendingSectionProperties,
     CrossSectionGeometry,
@@ -26,19 +34,25 @@ from wp51.section import (
 )
 
 __all__ = [
+    "BendingMomentTable",
     "BendingSectionProperties",
     "BoxProfile",
     "CrossSectionGeometry",
     "InternalSpar",
     "IsotropicMaterial",
+    "SectionNormalStress",
+    "SpanwiseNormalStress",
     "StringerZone",
     "WP51Config",
     "WingPlanform",
     "WingboxOption",
     "build_cross_section",
     "compute_bending_properties",
+    "compute_spanwise_normal_stress",
     "drop_off_stations_m",
     "load_config",
+    "load_wp4_bending_table",
+    "section_normal_stress",
     "section_properties_at",
     "stringer_count_at_eta",
 ]

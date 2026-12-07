@@ -41,7 +41,12 @@ def _imported_roots(path: Path) -> set[str]:
 def test_import_guard_scans_wp51_modules() -> None:
     files = sorted(WP51_DIR.glob("*.py"))
 
-    assert {f.name for f in files} >= {"__init__.py", "config.py", "section.py"}
+    assert {f.name for f in files} >= {
+        "__init__.py",
+        "config.py",
+        "normal_stress.py",
+        "section.py",
+    }
 
 
 @pytest.mark.parametrize(
