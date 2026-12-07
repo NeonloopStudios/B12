@@ -53,8 +53,8 @@ DESIGN_1_SPAR_THICKNESS_M: Final[float] = 3.0e-3
 DESIGN_2_SPAR_THICKNESS_M: Final[float] = 2.0e-3
 
 # Design 3: lowered max stress in skin, with two vertical stiffeners
-DESIGN_3_SPAR_THICKNESS_M: Final[float] = 2.0e-3
+DESIGN_3_SPAR_THICKNESS_M: Final[float] = 8.0e-3
 DESIGN_3_STIFFENER_1_X_C: Final[float] = 0.35
-DESIGN_3_STIFFENER_1_THICKNESS_M: Final[float] = 1.0e-3
+DESIGN_3_STIFFENER_1_THICKNESS_M: Final[float] = 4.0e-3
 DESIGN_3_STIFFENER_2_X_C: Final[float] = 0.55
-DESIGN_3_STIFFENER_2_THICKNESS_M: Final[float] = 1.0e-3
+DESIGN_3_STIFFENER_2_THICKNESS_M: Final[float] = 4.0e-3

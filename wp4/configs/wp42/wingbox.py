@@ -66,8 +66,8 @@ WINGBOX_GEOM_3: Final[WingboxGeometry] = WingboxGeometry(
     airfoil_tmax_dat = 11.97, #dat
     airfoil_tmax_c = 0.12,
     safety_factor = 1.5,
-    spar_thickness = 2, #mm
-    skin_thickness = 2, #mm
+    spar_thickness = 8, #mm
+    skin_thickness = 8, #mm
     stringers = (
         [10, 6, 2],
         [0, 40, 60]
@@ -77,4 +77,4 @@ WINGBOX_GEOM_3: Final[WingboxGeometry] = WingboxGeometry(
     vertical_stiffeners_thickness = [1, 1]
 )
 
-WINGBOX_GEOM: Final[WingboxGeometry] = WINGBOX_GEOM_1
+WINGBOX_GEOM: Final[WingboxGeometry] = WINGBOX_GEOM_3
