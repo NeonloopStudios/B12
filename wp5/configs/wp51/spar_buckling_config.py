@@ -20,8 +20,9 @@ from typing import Final
 YOUNGS_MODULUS_PA: Final[float] = 72.4e9
 POISSONS_RATIO: Final[float] = 0.33
 
-# Buckling coefficient: all edges simply supported, a/b -> infinity
-K_BUCKLING: Final[float] = 4.0
+# Shear buckling coefficient k_s: all edges simply supported, a/b -> infinity.
+# Conservative: k_s = 5.35 + 4.0 (b/a)^2 is never less than 5.35.
+K_SHEAR: Final[float] = 5.35
 
 # Number of span stations from the root (y = 0) to the tip (y = b/2)
 N_STATIONS: Final[int] = 101

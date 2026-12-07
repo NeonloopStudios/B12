@@ -1,18 +1,19 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Mateusz Suszynski
 # Created: 2026-12-07
-"""WP5.1: critical buckling stress of the spar webs along the half-span.
+"""WP5.1: critical shear buckling stress of the spar webs along the half-span.
 
-Plate buckling stress (eq. 9.6):
+Plate buckling stress (eq. 9.6), with the shear buckling coefficient k_s:
 
-    sigma_cr = k pi^2 E / (12 (1 - nu^2)) * (t / b)^2
+    tau_cr = k_s pi^2 E / (12 (1 - nu^2)) * (t / b)^2
 
-The loaded plate width b is the local web height. The web height is a fixed
-fraction of the local chord, and the chord of a straight-tapered wing is
+The plate width b is the short side of the web: the local web height. The web
+height is a fixed fraction of the local chord, and the chord of a
+straight-tapered wing is
 
     c(y) = c_r (1 - (1 - taper) y / (b/2)).
 
-Assumption: k does not depend on the web height. It is the asymptotic value
+Assumption: k_s does not depend on the web height. It is the asymptotic value
 for the edge clamping (a/b -> infinity).
 """
 
@@ -90,6 +91,8 @@ def critical_buckling_stress(
 ) -> NDArray[np.float64]:
     """Critical buckling stress of a flat plate, eq. 9.6.
 
+    With a shear coefficient k_s, the result is tau_cr.
+
     Args:
         k: Buckling coefficient [-].
         e: Young's modulus [Pa].
@@ -121,10 +124,10 @@ def spar_buckling_table(
     half_span: float,
     n_stations: int,
 ) -> NDArray[np.float64]:
-    """Critical buckling stress of one web along the half-span.
+    """Critical shear buckling stress of one web along the half-span.
 
     Args:
-        k: Buckling coefficient [-].
+        k: Shear buckling coefficient k_s [-].
         e: Young's modulus [Pa].
         nu: Poisson's ratio [-].
         t: Web thickness [m].
@@ -136,7 +139,8 @@ def spar_buckling_table(
 
     Returns:
         Array of shape (n_stations, 2). Column 0 is the span position y [m],
-        from 0 to b/2. Column 1 is the critical buckling stress [Pa].
+        from 0 to b/2. Column 1 is the critical shear buckling stress
+        tau_cr [Pa].
 
     Raises:
         ValueError: If n_stations is less than 2.
@@ -145,5 +149,5 @@ def spar_buckling_table(
         raise ValueError(f"n_stations must be >= 2, got {n_stations}")
     y = np.linspace(0.0, half_span, n_stations, dtype=np.float64)
     chord = root_chord * (1.0 - (1.0 - taper) * y / half_span)
-    sigma_cr = critical_buckling_stress(k, e, nu, t, height_c * chord)
-    return np.column_stack((y, sigma_cr))
+    tau_cr = critical_buckling_stress(k, e, nu, t, height_c * chord)
+    return np.column_stack((y, tau_cr))

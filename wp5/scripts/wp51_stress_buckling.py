@@ -5,9 +5,9 @@
 WP5.1: compute the critical stresses for buckling and compressive failure of the wingbox components.
 Compute the actual stresses due to the design load cases and output the margin of safety.
 
-Spar web buckling: one table per web (spars, and the design 3 stiffeners).
-Each table has shape (n_stations, 2): span position y [m] and critical
-buckling stress [Pa].
+Spar web shear buckling: one table per web (spars, and the design 3
+stiffeners). Each table has shape (n_stations, 2): span position y [m] and
+critical shear buckling stress tau_cr [Pa]. All web edges simply supported.
 """
 
 from __future__ import annotations
@@ -91,7 +91,7 @@ def main() -> None:
     )
     for name, tab in named_tables:
         logger.info(
-            "%s: sigma_cr root %.1f MPa, tip %.1f MPa",
+            "%s: tau_cr root %.1f MPa, tip %.1f MPa",
             name,
             tab[0, 1] / 1e6,
             tab[-1, 1] / 1e6,
@@ -101,7 +101,7 @@ def main() -> None:
 def _web_table(t: float, height_c: float) -> NDArray[np.float64]:
     """Buckling table of one web with thickness t and height height_c * chord."""
     return spar_buckling_table(
-        cfg.K_BUCKLING,
+        cfg.K_SHEAR,
         cfg.YOUNGS_MODULUS_PA,
         cfg.POISSONS_RATIO,
         t,
