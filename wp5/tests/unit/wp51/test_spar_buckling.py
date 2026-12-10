@@ -13,20 +13,24 @@ from wp51.spar_buckling import (
     height_over_chord,
     interpolated_height_over_chord,
     spar_buckling_table,
+    spar_heights_over_chord,
 )
 
 E_PA = 72.4e9
 NU = 0.33
 
 
-def test_critical_buckling_stress_hand_value_matches() -> None:
-    """k=4, t=2 mm, b=0.25 m: 4 pi^2 E / (12 (1-nu^2)) (t/b)^2 = 17.1069 MPa."""
+def test_critical_buckling_stress_shear_hand_value_matches() -> None:
+    """k_s=5.35, t=2 mm, b=0.25 m: eq. 9.6 gives 22.8804 MPa.
+
+    k_s = 5.35: simply supported plate in shear, a/b -> infinity (Timoshenko & Gere).
+    """
     b = np.array([0.25], dtype=np.float64)
 
-    sigma = critical_buckling_stress(4.0, E_PA, NU, 2.0e-3, b)
+    tau = critical_buckling_stress(5.35, E_PA, NU, 2.0e-3, b)
 
-    assert sigma.shape == (1,)
-    assert sigma[0] == pytest.approx(17.10687e6, rel=1e-6)
+    assert tau.shape == (1,)
+    assert tau[0] == pytest.approx(22.88044e6, rel=1e-6)
 
 
 def test_height_over_chord_front_spar_returns_scaled_height() -> None:
@@ -60,7 +64,7 @@ def test_spar_buckling_table_shape_and_span_ends() -> None:
 
 
 def test_spar_buckling_table_tip_to_root_ratio_is_inverse_taper_squared() -> None:
-    """sigma_cr scales with 1/c^2, so sigma_tip / sigma_root = 1 / taper^2."""
+    """tau_cr scales with 1/c^2, so tau_tip / tau_root = 1 / taper^2."""
     tab = spar_buckling_table(4.0, E_PA, NU, 2.0e-3, 0.09, 3.66, 0.4, 12.19, 11)
 
     ratio = tab[-1, 1] / tab[0, 1]
@@ -111,3 +115,37 @@ def test_spar_buckling_table_one_station_raises() -> None:
     """Fewer than two stations."""
     with pytest.raises(ValueError, match="n_stations"):
         spar_buckling_table(4.0, E_PA, NU, 2.0e-3, 0.09, 3.66, 0.4, 12.19, 1)
+
+
+@pytest.mark.parametrize(
+    "points",
+    [
+        [(0.2, -5.4), (0.2, 5.46), (0.7, 2.8), (0.7, -4.51)],
+        [(0.7, -4.51), (0.2, 5.46), (0.7, 2.8), (0.2, -5.4)],
+    ],
+)
+def test_spar_heights_over_chord_any_order_returns_front_and_rear(
+    points: list[tuple[float, float]],
+) -> None:
+    """WP4 corners: front 10.86, rear 7.31 .dat units; 11.97 .dat units = 0.12 c."""
+    front_x, front_h, rear_x, rear_h = spar_heights_over_chord(points, 11.97, 0.12)
+
+    assert front_x == pytest.approx(0.2)
+    assert front_h == pytest.approx(10.86 * 0.12 / 11.97)
+    assert rear_x == pytest.approx(0.7)
+    assert rear_h == pytest.approx(7.31 * 0.12 / 11.97)
+
+
+@pytest.mark.parametrize(
+    "points",
+    [
+        [(0.2, -5.4), (0.2, 5.46), (0.7, 2.8)],
+        [(0.2, -5.4), (0.2, 5.46), (0.45, 2.8), (0.7, -4.51)],
+    ],
+)
+def test_spar_heights_over_chord_bad_corners_raises(
+    points: list[tuple[float, float]],
+) -> None:
+    """Three corners, or only one corner at the rear spar."""
+    with pytest.raises(ValueError, match="corners"):
+        spar_heights_over_chord(points, 11.97, 0.12)
