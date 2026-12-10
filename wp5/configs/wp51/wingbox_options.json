@@ -34,10 +34,10 @@
     {
       "name": "option_1",
       "description": "Minimum manufacturing cost (thick skins and spars, no stringers)",
-      "t_skin_top_m": 0.004,
-      "t_skin_bot_m": 0.004,
-      "t_front_spar_m": 0.003,
-      "t_rear_spar_m": 0.003,
+      "t_skin_top_m": 0.007,
+      "t_skin_bot_m": 0.007,
+      "t_front_spar_m": 0.010,
+      "t_rear_spar_m": 0.010,
       "stringer_zones": [
         { "eta_start": 0.0, "count_per_skin": 0 }
       ],
@@ -48,10 +48,10 @@
     {
       "name": "option_2",
       "description": "Minimum mass (single-cell, thin skins with stepped stringers)",
-      "t_skin_top_m": 0.002,
-      "t_skin_bot_m": 0.002,
-      "t_front_spar_m": 0.002,
-      "t_rear_spar_m": 0.002,
+      "t_skin_top_m": 0.006,
+      "t_skin_bot_m": 0.006,
+      "t_front_spar_m": 0.005,
+      "t_rear_spar_m": 0.005,
       "stringer_zones": [
         { "eta_start": 0.0, "count_per_skin": 10 },
         { "eta_start": 0.4, "count_per_skin": 6 },
@@ -75,8 +75,8 @@
       ],
       "stringer_area_m2": 0.0004,
       "internal_spars": [
-        { "xc": 0.35, "thickness_m": 0.001 },
-        { "xc": 0.55, "thickness_m": 0.001 }
+        { "xc": 0.35, "thickness_m": 0.004 },
+        { "xc": 0.55, "thickness_m": 0.004 }
       ],
       "include_internal_spars_in_bending": false
     }
