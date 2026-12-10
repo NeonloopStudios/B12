@@ -196,9 +196,7 @@ def test_compute_bending_properties_asymmetric_box_matches_independent_formula()
     assert first_moment == pytest.approx(0.0, abs=1.0e-15)
 
 
-def test_option2_and_option3_have_identical_bending_properties_under_wp4_assumption() -> (
-    None
-):
+def test_option3_8mm_is_stiffer_than_option2_and_excludes_internal_webs() -> None:
     cfg = load_config(CONFIG_PATH)
     opt2 = cfg.option_by_name("option_2")
     opt3 = cfg.option_by_name("option_3")
@@ -210,8 +208,7 @@ def test_option2_and_option3_have_identical_bending_properties_under_wp4_assumpt
         p3.geometry, include_internal_spars=True
     )
 
-    assert p2.i_xx_m4 == pytest.approx(p3.i_xx_m4, rel=1.0e-12)
-    assert p2.z_c_m == pytest.approx(p3.z_c_m, rel=1.0e-12)
+    assert p3.i_xx_m4 > p2.i_xx_m4
     assert p3.geometry.n_cells == 3
     assert p2.geometry.n_cells == 1
     assert p3_with_webs.i_xx_m4 > p3.i_xx_m4

@@ -64,10 +64,10 @@
     {
       "name": "option_3",
       "description": "Multi-cell lowered shear stress (two internal webs, stepped stringers)",
-      "t_skin_top_m": 0.002,
-      "t_skin_bot_m": 0.002,
-      "t_front_spar_m": 0.002,
-      "t_rear_spar_m": 0.002,
+      "t_skin_top_m": 0.008,
+      "t_skin_bot_m": 0.008,
+      "t_front_spar_m": 0.008,
+      "t_rear_spar_m": 0.008,
       "stringer_zones": [
         { "eta_start": 0.0, "count_per_skin": 10 },
         { "eta_start": 0.4, "count_per_skin": 6 },
