@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Mateusz Suszynski
 # Created: 2026-12-07
-"""WP5.1: inputs for the spar web buckling tables. SI units (m, Pa).
+"""WP5.1: inputs for the spar web and skin buckling tables. SI units (m, Pa).
 
-The wing, the material and the wingbox cross-sections come directly from WP4:
+Spar webs: the wing, the material and the wingbox cross-sections come directly
+from WP4:
 
 * wing planform: wp4/configs/aircraft.py (WING)
 * material: wp4/configs/mat_props.py (MATERIAL)
@@ -11,10 +12,14 @@ The wing, the material and the wingbox cross-sections come directly from WP4:
 
 wp4 must be on sys.path before this module is imported. WP4 gives the wingbox
 thicknesses in mm: multiply them by MM_TO_M.
+
+Skins: the wing, the material and the design options come from the WP5.1 file
+wingbox_options.json (WINGBOX_OPTIONS_JSON), read with wp51.config.load_config.
 """
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Final
 
 from configs.aircraft import WING
@@ -33,6 +38,15 @@ POISSONS_RATIO: Final[float] = MATERIAL.poissons_ratio
 # Shear buckling coefficient k_s: all edges simply supported, a/b -> infinity.
 # Conservative: k_s = 5.35 + 4.0 (b/a)^2 is never less than 5.35.
 K_SHEAR: Final[float] = 5.35
+
+# Compressive buckling coefficient k_c of the skin panels: all edges simply
+# supported. k_c = 4 is the minimum over all a/b, so it is conservative.
+K_COMPRESSION: Final[float] = 4.0
+
+# WP5.1 design options with the stringer layout (skin buckling input)
+WINGBOX_OPTIONS_JSON: Final[Path] = Path(__file__).resolve().parent / (
+    "wingbox_options.json"
+)
 
 # Number of span stations from the root (y = 0) to the tip (y = b/2)
 N_STATIONS: Final[int] = 101
