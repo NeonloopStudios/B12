@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Copyright (C) 2026 Yajvin Singhal and Rodrigo Rodrigues
+# Copyright (C) 2026 Yajvin Singhal, Luca Paraschiv, Rodrigo Rodrigues
 # Created: 2026-11-26
 """WP5.1: torsional shear flows in the skins and spar webs of the wing box."""
 
@@ -10,6 +10,7 @@ from pathlib import Path
 
 _WP5_DIR = Path(__file__).resolve().parents[1]
 _WP4_DIR = _WP5_DIR.parent / "wp4"
+REPO = Path(__file__).resolve().parents[2]
 # Only wp4 goes on sys.path: both wp4 and wp5 have a `configs` package, so adding
 # wp5 as well would make `import configs` ambiguous.
 sys.path[:0] = [str(_WP4_DIR), str(_WP4_DIR / "src")]
@@ -29,6 +30,27 @@ from wp42.torsional_displacement import (  # noqa: E402
     load_torque_csv,
     torsion_shear_flows,
 )
+from wp51 import transverse_shear
+
+
+def load_shear(path: Path) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
+    data = np.loadtxt(path, comments="#", dtype=np.float64)
+    return (data[:, 0], data[:, 2])
+
+
+
+path_pos = REPO / "wp4" / "out" / "wp41" / "bending" / "worst_positive.txt"
+path_neg = REPO / "wp4" / "out" / "wp41" / "bending" / "worst_negative.txt"
+print(transverse_shear.transverse_shear_stress(
+    y = 0,
+    shear_distribution = load_shear(path_pos),
+    points = WINGBOX_GEOM.points,
+    spar_thickness = WINGBOX_GEOM.spar_thickness,
+    vertical_stiffeners_chordwise_pos = WINGBOX_GEOM.vertical_stiffeners_chordwise_pos,
+    vertical_stiffeners_thickness = WINGBOX_GEOM.vertical_stiffeners_thickness,
+    tmax_dat = WINGBOX_GEOM.airfoil_tmax_dat,
+    tmax_c = WINGBOX_GEOM.airfoil_tmax_c
+))
 
 
 def build_j_distribution(y_stations: npt.NDArray[np.float64]) -> JDistribution:
@@ -96,7 +118,7 @@ def save_flows_csv(
     np.savetxt(path, data, delimiter=",", header=",".join(cols), comments="")
 
 
-def main(load_case: str) -> None:
+def main_torsion(load_case: str) -> None:
     y, T_ult, flows, case_meta = get_torsion_shear_flows(load_case)
 
     out_path = WP5_OUT_DIR / "wp51" / load_case / "torsion_shear_flows.csv"
@@ -114,5 +136,5 @@ def main(load_case: str) -> None:
 
 
 if __name__ == "__main__":
-    main("LC-1")
-    main("LC-2")
+    main_torsion("LC-1")
+    main_torsion("LC-2")

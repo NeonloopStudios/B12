@@ -4,17 +4,59 @@
 """WP5.1: calculation of the shear flow due to transverse shear in the vertical components of the wingbox."""
 
 from dataclasses import dataclass
+import numpy as np
+import numpy.typing as npt
+import scipy as sp
+from wp42 import chord
 
 @dataclass(frozen=True)
 class VerticalComponent:
     h: float
     t: float
 
-def transverse_shear_stress(shear_force: float, verticals: VerticalComponent):
+def points_to_verticals(
+    points: [tuple],
+    spar_thickness: float,
+    vertical_stiffeners_chordwise_pos: [float],
+    vertical_stiffeners_thickness: [float]
+) -> [VerticalComponent]:
+    fspar = VerticalComponent(h = abs(points[0][1] - points[1][1]), t = spar_thickness)
+    rspar = VerticalComponent(h = abs(points[2][1] - points[3][1]), t = spar_thickness)
+
+    vert: [VerticalComponent] = [0] *len(vertical_stiffeners_chordwise_pos)
+    for i in range(len(vertical_stiffeners_chordwise_pos)):
+        t = vertical_stiffeners_thickness[i]
+
+        top = sp.interpolate.interp1d([0, 1], [points[0][1], points[3][1]])
+        bot = sp.interpolate.interp1d([0, 1], [points[1][1], points[2][1]])
+        h = abs(top(vertical_stiffeners_chordwise_pos[i]) - bot(vertical_stiffeners_chordwise_pos[i]))
+
+        vert[i] = VerticalComponent(h = h, t = t)
+
+    return [fspar, *vert, rspar]
+
+def transverse_shear_stress(
+    y: float,
+    shear_distribution: tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]],
+    points: [tuple],
+    spar_thickness: float,
+    vertical_stiffeners_chordwise_pos: [float],
+    vertical_stiffeners_thickness: [float],
+    tmax_dat: float,
+    tmax_c: float
+) -> [float]:
     factor = 1.5 #accounts for the peak stress that is underestimated by the uniform distribution
     area_sum = 0
+    verticals: [VerticalComponent] = points_to_verticals(points, spar_thickness, vertical_stiffeners_chordwise_pos, vertical_stiffeners_thickness)
 
-    for i in range(verticals.length):
-        area_sum += verticals[i].h * verticals[i].t
+    for i in range(len(verticals)):
+        area_sum += (verticals[i].h * tmax_c * chord.chord(y) / tmax_dat) * (verticals[i].t * 1e-3)
 
-    return factor * shear_force / area_sum
+    shear_force = sp.interpolate.interp1d(shear_distribution[0], shear_distribution[1], kind="quadratic", fill_value="extrapolate")
+    shear_stress = factor * shear_force(y) / area_sum #in N/m^2
+
+    shear_flow: [float] = [0] *(len(vertical_stiffeners_chordwise_pos)+2)
+    for i in range(len(verticals)):
+        shear_flow[i] = shear_stress * verticals[i].t * 1e-3
+
+    return shear_flow #in N/m
