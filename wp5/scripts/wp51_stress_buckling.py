@@ -9,6 +9,10 @@ Spar web shear buckling: one table per web (spars and vertical
 stiffeners of the WP4 cross-sections). Each table has shape (n_stations, 2):
 span position y [m] and critical shear buckling stress tau_cr [Pa]. All web
 edges simply supported.
+
+Skin compressive buckling: one table per skin (top and bottom) of each design
+option in wingbox_options.json. Each table has shape (n_stations, 2): span
+position y [m] and critical buckling stress sigma_cr [Pa] of the widest panel.
 """
 
 from __future__ import annotations
@@ -29,6 +33,8 @@ import numpy as np  # noqa: E402
 import spar_buckling_config as cfg  # noqa: E402
 from configs.wp42.wingbox import WingboxGeometry  # noqa: E402
 from numpy.typing import NDArray  # noqa: E402
+from wp51.config import WP51Config, load_config  # noqa: E402
+from wp51.skin_buckling import skin_buckling_table  # noqa: E402
 from wp51.spar_buckling import (  # noqa: E402
     interpolated_height_over_chord,
     spar_buckling_table,
@@ -39,7 +45,7 @@ logger = logging.getLogger("wp51_stress_buckling")
 
 
 def main() -> None:
-    """Make the spar web buckling tables of the three designs."""
+    """Make the spar web and skin buckling tables of the three designs."""
     logging.basicConfig(
         level=logging.INFO, format="%(levelname)s %(name)s: %(message)s"
     )
@@ -56,6 +62,45 @@ def main() -> None:
     _log_design("design 1", d1_front, d1_rear, d1_stiffeners)
     _log_design("design 2", d2_front, d2_rear, d2_stiffeners)
     _log_design("design 3", d3_front, d3_rear, d3_stiffeners)
+
+    # Skin buckling: design options from wingbox_options.json
+    wb = load_config(cfg.WINGBOX_OPTIONS_JSON)
+    d1_top = _skin_table(wb, "option_1", top=True)
+    d1_bottom = _skin_table(wb, "option_1", top=False)
+    d2_top = _skin_table(wb, "option_2", top=True)
+    d2_bottom = _skin_table(wb, "option_2", top=False)
+    d3_top = _skin_table(wb, "option_3", top=True)
+    d3_bottom = _skin_table(wb, "option_3", top=False)
+
+    skin_tables = (
+        ("design 1 top skin", d1_top),
+        ("design 1 bottom skin", d1_bottom),
+        ("design 2 top skin", d2_top),
+        ("design 2 bottom skin", d2_bottom),
+        ("design 3 top skin", d3_top),
+        ("design 3 bottom skin", d3_bottom),
+    )
+    for name, tab in skin_tables:
+        logger.info(
+            "%s: sigma_cr root %.1f MPa, tip %.1f MPa",
+            name,
+            tab[0, 1] / 1e6,
+            tab[-1, 1] / 1e6,
+        )
+
+
+def _skin_table(wb: WP51Config, option: str, top: bool) -> NDArray[np.float64]:
+    """Skin buckling table of one skin of one design option."""
+    return skin_buckling_table(
+        cfg.K_COMPRESSION,
+        wb.material.youngs_modulus_pa,
+        wb.material.poissons_ratio,
+        wb.planform,
+        wb.profile,
+        wb.option_by_name(option),
+        cfg.N_STATIONS,
+        top,
+    )
 
 
 def _design_tables(
