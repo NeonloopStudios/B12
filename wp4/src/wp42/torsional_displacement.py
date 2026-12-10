@@ -14,6 +14,14 @@ import numpy.typing as npt
 from scipy import integrate, interpolate
 
 
+class WallShearFlows(TypedDict):
+    """Shear flows [N/m] in each wall. Leading axes follow the input (e.g. stations)."""
+
+    top: npt.NDArray[np.float64]  # (..., n_cells), + toward rear (+x)
+    bot: npt.NDArray[np.float64]  # (..., n_cells), + toward rear (+x)
+    web: npt.NDArray[np.float64]  # (..., n_cells + 1), + downward (+z), front spar first
+
+
 class JDistribution(TypedDict):
     """Torsional stiffness distribution and exact callables along the half-span."""
 
@@ -22,7 +30,27 @@ class JDistribution(TypedDict):
     GJ: npt.NDArray[np.float64]
     J_func: Callable[[float], float]
     GJ_func: Callable[[float], float]
-    q_unit: npt.NDArray[np.float64]
+    q_unit: npt.NDArray[np.float64]  # (n_y, n_cells) cell circulation per 1 N*m
+    q_top_unit: npt.NDArray[np.float64]  # (n_y, n_cells) per 1 N*m
+    q_bot_unit: npt.NDArray[np.float64]  # (n_y, n_cells) per 1 N*m
+    q_web_unit: npt.NDArray[np.float64]  # (n_y, n_cells + 1) per 1 N*m
+
+
+def cell_to_wall_flows(q_cells: npt.ArrayLike) -> WallShearFlows:
+    """
+    Converts cell circulation flows (last axis = cells) into wall flows.
+    Cell circulation: top skin front->rear, rear spar down, bottom skin rear->front,
+    front spar up. Output uses fixed axes (skins +x, webs +z downward), so a spar
+    shared by cells k-1 and k carries q_{k-1} - q_k.
+    """
+    q = np.asarray(q_cells, dtype=np.float64)
+    pad = np.zeros(q.shape[:-1] + (1,), dtype=np.float64)
+    q_ext = np.concatenate([pad, q, pad], axis=-1)
+    return {
+        "top": q.copy(),
+        "bot": -q,
+        "web": q_ext[..., :-1] - q_ext[..., 1:],
+    }
 
 
 def multicell_geometry(
@@ -122,6 +150,7 @@ def compute_J_distribution(
     """
     Computes the torsional constant J[y] across all spanwise stations y_stations
     and returns exact callables J(y) and GJ(y) for scipy.integrate.quad.
+    Also returns the unit-torque shear flows in each wall (per 1 N*m).
     """
     y_arr = np.asarray(y_stations, dtype=np.float64)
 
@@ -146,6 +175,8 @@ def compute_J_distribution(
     def GJ_func(y: float) -> float:
         return float(G) * J_norm * (float(chord_func(float(y))) ** 3)
 
+    walls_unit = cell_to_wall_flows(q_unit_arr)
+
     return {
         "y": y_arr,
         "J": J_arr,
@@ -153,6 +184,9 @@ def compute_J_distribution(
         "J_func": J_func,
         "GJ_func": GJ_func,
         "q_unit": q_unit_arr,
+        "q_top_unit": walls_unit["top"],
+        "q_bot_unit": walls_unit["bot"],
+        "q_web_unit": walls_unit["web"],
     }
 
 
@@ -248,3 +282,33 @@ def compute_twist(
                 theta_rad[k] = theta_rad[k - 1] + d_theta
 
     return theta_rad, np.degrees(theta_rad)
+
+
+def torsion_shear_flows(
+    T_stations: Sequence[float] | npt.NDArray[np.float64],
+    j_dist: JDistribution,
+) -> WallShearFlows:
+    """
+    Torsional wall shear flows [N/m] at every station of j_dist["y"].
+    T_stations must be sampled at the same y stations used for compute_J_distribution
+    (same length, same duplicate-y jump rows).
+    """
+    T = np.asarray(T_stations, dtype=np.float64)
+    if T.shape != j_dist["y"].shape:
+        raise ValueError("T_stations must match j_dist['y'] in shape.")
+    return {
+        "top": j_dist["q_top_unit"] * T[:, None],
+        "bot": j_dist["q_bot_unit"] * T[:, None],
+        "web": j_dist["q_web_unit"] * T[:, None],
+    }
+
+
+def torsion_shear_flows_at(
+    y: float,
+    T: float,
+    chord_func: Callable[[float], float],
+    q_cells_norm: npt.ArrayLike,
+) -> WallShearFlows:
+    """Wall shear flows at one station: q = T * q_unit_norm / c(y)^2."""
+    q_cells = float(T) * np.asarray(q_cells_norm, dtype=np.float64) / float(chord_func(float(y))) ** 2
+    return cell_to_wall_flows(q_cells)
