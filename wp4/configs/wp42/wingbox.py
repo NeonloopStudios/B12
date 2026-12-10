@@ -74,7 +74,7 @@ WINGBOX_GEOM_3: Final[WingboxGeometry] = WingboxGeometry(
     ),
     stringer_area = 400, #mm^2
     vertical_stiffeners_chordwise_pos = [0.35, 0.55],
-    vertical_stiffeners_thickness = [1, 1]
+    vertical_stiffeners_thickness = [4, 4]
 )
 
 WINGBOX_GEOM: Final[WingboxGeometry] = WINGBOX_GEOM_3

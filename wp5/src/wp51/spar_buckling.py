@@ -20,6 +20,7 @@ for the edge clamping (a/b -> infinity).
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 
 import numpy as np
 from numpy.typing import NDArray
@@ -50,6 +51,41 @@ def height_over_chord(
     if not tmax_dat > 0.0:
         raise ValueError(f"tmax_dat must be > 0, got {tmax_dat}")
     return (z_top_dat - z_bottom_dat) * tmax_c / tmax_dat
+
+
+def spar_heights_over_chord(
+    points: Sequence[tuple[float, float]], tmax_dat: float, tmax_c: float
+) -> tuple[float, float, float, float]:
+    """Positions and heights of the front and rear spar, from the wingbox corners.
+
+    The front spar is at the smallest x, the rear spar at the largest x. At each
+    spar the top corner is the larger z. The order of the points does not
+    matter.
+
+    Args:
+        points: Four wingbox corners (x/c, z in .dat units).
+        tmax_dat: Airfoil maximum thickness [.dat units].
+        tmax_c: Airfoil maximum thickness as a fraction of the chord [-].
+
+    Returns:
+        Front spar x/c, front spar height / c, rear spar x/c, rear spar
+        height / c.
+
+    Raises:
+        ValueError: If there are not four corners, or not two corners at each
+            spar.
+    """
+    if not len(points) == 4:
+        raise ValueError(f"need 4 wingbox corners, got {len(points)}: {points}")
+    front_x_c = min(x for x, _ in points)
+    rear_x_c = max(x for x, _ in points)
+    front_z = [z for x, z in points if x == front_x_c]
+    rear_z = [z for x, z in points if x == rear_x_c]
+    if not (len(front_z) == 2 and len(rear_z) == 2):
+        raise ValueError(f"need 2 corners at each spar, got {points}")
+    front_height_c = height_over_chord(max(front_z), min(front_z), tmax_dat, tmax_c)
+    rear_height_c = height_over_chord(max(rear_z), min(rear_z), tmax_dat, tmax_c)
+    return front_x_c, front_height_c, rear_x_c, rear_height_c
 
 
 def interpolated_height_over_chord(
