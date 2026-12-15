@@ -106,10 +106,10 @@ def save_flows_csv(
 def main_shear_flow(load_case: str) -> None:
     y, T_ult, flows, case_meta = get_torsion_shear_flows(load_case)
 
-    path_pos: str
+    path_pos: Path
     if load_case == "LC-1": path_pos = REPO / "wp4" / "out" / "wp41" / "bending" / "worst_positive.txt"
     else: path_pos = REPO / "wp4" / "out" / "wp41" / "bending" / "worst_negative.txt"
-    transverse_web_flows: [float] = transverse_shear.transverse_shear_flow(
+    transverse_web_flows: list[float] = transverse_shear.transverse_shear_flow(
         y = 0,
         shear_distribution = load_shear(path_pos),
         SF = WINGBOX_GEOM.safety_factor,
@@ -125,8 +125,8 @@ def main_shear_flow(load_case: str) -> None:
     y_stations, _ , _, _ = load_torque_csv(csv_path)
     row = 0
     for i in range(y_stations.size):
-        transverse_web_flows: [float] = transverse_shear.transverse_shear_flow(
-            y = y_stations[i],
+        transverse_web_flows = transverse_shear.transverse_shear_flow(
+            y = float(y_stations[i]),
             shear_distribution = load_shear(path_pos),
             SF = WINGBOX_GEOM.safety_factor,
             points = WINGBOX_GEOM.points,
