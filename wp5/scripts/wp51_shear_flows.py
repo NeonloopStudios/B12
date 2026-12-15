@@ -38,21 +38,6 @@ def load_shear(path: Path) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.floa
     return (data[:, 0], data[:, 2])
 
 
-
-path_pos = REPO / "wp4" / "out" / "wp41" / "bending" / "worst_positive.txt"
-path_neg = REPO / "wp4" / "out" / "wp41" / "bending" / "worst_negative.txt"
-print(transverse_shear.transverse_shear_stress(
-    y = 0,
-    shear_distribution = load_shear(path_pos),
-    points = WINGBOX_GEOM.points,
-    spar_thickness = WINGBOX_GEOM.spar_thickness,
-    vertical_stiffeners_chordwise_pos = WINGBOX_GEOM.vertical_stiffeners_chordwise_pos,
-    vertical_stiffeners_thickness = WINGBOX_GEOM.vertical_stiffeners_thickness,
-    tmax_dat = WINGBOX_GEOM.airfoil_tmax_dat,
-    tmax_c = WINGBOX_GEOM.airfoil_tmax_c
-))
-
-
 def build_j_distribution(y_stations: npt.NDArray[np.float64]) -> JDistribution:
     """J(y), GJ(y) and unit wall shear flows for the current WINGBOX_GEOM."""
     dat_to_c = WINGBOX_GEOM.airfoil_tmax_c / WINGBOX_GEOM.airfoil_tmax_dat
@@ -118,8 +103,42 @@ def save_flows_csv(
     np.savetxt(path, data, delimiter=",", header=",".join(cols), comments="")
 
 
-def main_torsion(load_case: str) -> None:
+def main_shear_flow(load_case: str) -> None:
     y, T_ult, flows, case_meta = get_torsion_shear_flows(load_case)
+
+    path_pos: str
+    if load_case == "LC-1": path_pos = REPO / "wp4" / "out" / "wp41" / "bending" / "worst_positive.txt"
+    else: path_pos = REPO / "wp4" / "out" / "wp41" / "bending" / "worst_negative.txt"
+    transverse_web_flows: [float] = transverse_shear.transverse_shear_flow(
+        y = 0,
+        shear_distribution = load_shear(path_pos),
+        SF = WINGBOX_GEOM.safety_factor,
+        points = WINGBOX_GEOM.points,
+        spar_thickness = WINGBOX_GEOM.spar_thickness,
+        vertical_stiffeners_chordwise_pos = WINGBOX_GEOM.vertical_stiffeners_chordwise_pos,
+        vertical_stiffeners_thickness = WINGBOX_GEOM.vertical_stiffeners_thickness,
+        tmax_dat = WINGBOX_GEOM.airfoil_tmax_dat,
+        tmax_c = WINGBOX_GEOM.airfoil_tmax_c
+    )
+
+    csv_path = WP4_OUT_DIR / "wp41" / load_case / "torque.csv"
+    y_stations, _ , _, _ = load_torque_csv(csv_path)
+    row = 0
+    for i in range(y_stations.size-1):
+        transverse_web_flows: [float] = transverse_shear.transverse_shear_flow(
+            y = y_stations[i],
+            shear_distribution = load_shear(path_pos),
+            SF = WINGBOX_GEOM.safety_factor,
+            points = WINGBOX_GEOM.points,
+            spar_thickness = WINGBOX_GEOM.spar_thickness,
+            vertical_stiffeners_chordwise_pos = WINGBOX_GEOM.vertical_stiffeners_chordwise_pos,
+            vertical_stiffeners_thickness = WINGBOX_GEOM.vertical_stiffeners_thickness,
+            tmax_dat = WINGBOX_GEOM.airfoil_tmax_dat,
+            tmax_c = WINGBOX_GEOM.airfoil_tmax_c
+        )
+
+        for j in range(len(transverse_web_flows)):
+            flows["web"][i][j] += transverse_web_flows[j]
 
     out_path = WP5_OUT_DIR / "wp51" / load_case / "torsion_shear_flows.csv"
     save_flows_csv(out_path, y, T_ult, flows)
@@ -136,5 +155,5 @@ def main_torsion(load_case: str) -> None:
 
 
 if __name__ == "__main__":
-    main_torsion("LC-1")
-    main_torsion("LC-2")
+    main_shear_flow("LC-1")
+    main_shear_flow("LC-2")

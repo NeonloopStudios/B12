@@ -35,9 +35,10 @@ def points_to_verticals(
 
     return [fspar, *vert, rspar]
 
-def transverse_shear_stress(
+def transverse_shear_flow(
     y: float,
     shear_distribution: tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]],
+    SF: float,
     points: [tuple],
     spar_thickness: float,
     vertical_stiffeners_chordwise_pos: [float],
@@ -46,6 +47,7 @@ def transverse_shear_stress(
     tmax_c: float
 ) -> [float]:
     factor = 1.5 #accounts for the peak stress that is underestimated by the uniform distribution
+    factor *= SF
     area_sum = 0
     verticals: [VerticalComponent] = points_to_verticals(points, spar_thickness, vertical_stiffeners_chordwise_pos, vertical_stiffeners_thickness)
 
