@@ -63,3 +63,42 @@ MM_TO_M: Final[float] = 1.0e-3
 DESIGN_1: Final[WingboxGeometry] = WINGBOX_GEOM_1  # manufacturing cost-effective
 DESIGN_2: Final[WingboxGeometry] = WINGBOX_GEOM_2  # minimized mass
 DESIGN_3: Final[WingboxGeometry] = WINGBOX_GEOM_3  # lowered max stress in skin
+
+# ---------------------------------------------------------------------------
+# Margins of safety per rib bay (scripts/wp51_margin_of_safety.py)
+# ---------------------------------------------------------------------------
+_REPO_DIR: Final[Path] = Path(__file__).resolve().parents[3]
+_WP41_OUT_DIR: Final[Path] = _REPO_DIR / "wp4" / "out" / "wp41"
+
+# PLACEHOLDER: the three designs of the trade-off. The team must confirm them.
+# The letters are the options in design_options.csv.
+MARGIN_OPTIONS: Final[tuple[str, ...]] = ("B", "F", "I")
+
+# Skin, web and stringer sizes and rib positions of each option (sizing sweep)
+DESIGN_OPTIONS_CSV: Final[Path] = (
+    _REPO_DIR / "wp5" / "out" / "wp51" / "sizing_sweep" / "design_options.csv"
+)
+# Coefficients k_s, k_c, K and the peak shear factor. K = 1 and the stringer
+# leg ratio are trial values of the sweep.
+SIZING_SWEEP_JSON: Final[Path] = Path(__file__).resolve().parent / "sizing_sweep.json"
+
+# Load cases: name, bending and shear file, torque file. Limit loads.
+LOAD_CASES: Final[tuple[tuple[str, Path, Path], ...]] = (
+    (
+        "positive",
+        _WP41_OUT_DIR / "bending" / "worst_positive.txt",
+        _WP41_OUT_DIR / "LC-1" / "torque.csv",
+    ),
+    (
+        "negative",
+        _WP41_OUT_DIR / "bending" / "worst_negative.txt",
+        _WP41_OUT_DIR / "LC-2" / "torque.csv",
+    ),
+)
+
+# Number of span stations in each bay
+STATIONS_PER_BAY: Final[int] = 21
+
+# Plots: output folder and largest margin on the vertical axis
+MARGIN_PLOT_DIR: Final[Path] = _REPO_DIR / "wp5" / "out" / "wp51" / "margins"
+MARGIN_PLOT_MAX: Final[float] = 20.0
