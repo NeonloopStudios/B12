@@ -51,6 +51,8 @@ def transverse_shear_flow(
     area_sum = 0
     verticals: [VerticalComponent] = points_to_verticals(points, spar_thickness, vertical_stiffeners_chordwise_pos, vertical_stiffeners_thickness)
 
+    print(verticals)
+
     for i in range(len(verticals)):
         area_sum += (verticals[i].h * tmax_c * chord.chord(y) / tmax_dat) * (verticals[i].t * 1e-3)
 
@@ -59,6 +61,6 @@ def transverse_shear_flow(
 
     shear_flow: [float] = [0] *(len(vertical_stiffeners_chordwise_pos)+2)
     for i in range(len(verticals)):
-        shear_flow[i] = shear_stress * verticals[i].t * 1e-3
+        shear_flow[i] = -shear_stress * verticals[i].t * 1e-3
 
     return shear_flow #in N/m

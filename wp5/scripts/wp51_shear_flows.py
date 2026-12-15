@@ -124,7 +124,7 @@ def main_shear_flow(load_case: str) -> None:
     csv_path = WP4_OUT_DIR / "wp41" / load_case / "torque.csv"
     y_stations, _ , _, _ = load_torque_csv(csv_path)
     row = 0
-    for i in range(y_stations.size-1):
+    for i in range(y_stations.size):
         transverse_web_flows: [float] = transverse_shear.transverse_shear_flow(
             y = y_stations[i],
             shear_distribution = load_shear(path_pos),
