@@ -13,7 +13,7 @@ _WP4_DIR = _WP5_DIR.parent / "wp4"
 REPO = Path(__file__).resolve().parents[2]
 # Only wp4 goes on sys.path: both wp4 and wp5 have a `configs` package, so adding
 # wp5 as well would make `import configs` ambiguous.
-sys.path[:0] = [str(_WP4_DIR), str(_WP4_DIR / "src")]
+sys.path[:0] = [str(_WP4_DIR), str(_WP4_DIR / "src"), str(_WP5_DIR / "src")]
 
 WP5_OUT_DIR = _WP5_DIR / "out"
 
@@ -106,35 +106,25 @@ def save_flows_csv(
 def main_shear_flow(load_case: str) -> None:
     y, T_ult, flows, case_meta = get_torsion_shear_flows(load_case)
 
-    path_pos: Path
-    if load_case == "LC-1": path_pos = REPO / "wp4" / "out" / "wp41" / "bending" / "worst_positive.txt"
-    else: path_pos = REPO / "wp4" / "out" / "wp41" / "bending" / "worst_negative.txt"
-    transverse_web_flows: list[float] = transverse_shear.transverse_shear_flow(
-        y = 0,
-        shear_distribution = load_shear(path_pos),
-        SF = WINGBOX_GEOM.safety_factor,
-        points = WINGBOX_GEOM.points,
-        spar_thickness = WINGBOX_GEOM.spar_thickness,
-        vertical_stiffeners_chordwise_pos = WINGBOX_GEOM.vertical_stiffeners_chordwise_pos,
-        vertical_stiffeners_thickness = WINGBOX_GEOM.vertical_stiffeners_thickness,
-        tmax_dat = WINGBOX_GEOM.airfoil_tmax_dat,
-        tmax_c = WINGBOX_GEOM.airfoil_tmax_c
-    )
+    if load_case == "LC-1":
+        path_pos = REPO / "wp4" / "out" / "wp41" / "bending" / "worst_positive.txt"
+    else:
+        path_pos = REPO / "wp4" / "out" / "wp41" / "bending" / "worst_negative.txt"
+    shear_distribution = load_shear(path_pos)
 
-    csv_path = WP4_OUT_DIR / "wp41" / load_case / "torque.csv"
-    y_stations, _ , _, _ = load_torque_csv(csv_path)
-    row = 0
-    for i in range(y_stations.size):
+    for i in range(y.size):
+        y_val = float(y[i])
         transverse_web_flows = transverse_shear.transverse_shear_flow(
-            y = float(y_stations[i]),
-            shear_distribution = load_shear(path_pos),
-            SF = WINGBOX_GEOM.safety_factor,
-            points = WINGBOX_GEOM.points,
-            spar_thickness = WINGBOX_GEOM.spar_thickness,
-            vertical_stiffeners_chordwise_pos = WINGBOX_GEOM.vertical_stiffeners_chordwise_pos,
-            vertical_stiffeners_thickness = WINGBOX_GEOM.vertical_stiffeners_thickness,
-            tmax_dat = WINGBOX_GEOM.airfoil_tmax_dat,
-            tmax_c = WINGBOX_GEOM.airfoil_tmax_c
+            y=y_val,
+            chord_m=float(chord(y_val)),
+            shear_distribution=shear_distribution,
+            SF=WINGBOX_GEOM.safety_factor,
+            points=WINGBOX_GEOM.points,
+            spar_thickness=WINGBOX_GEOM.spar_thickness,
+            vertical_stiffeners_chordwise_pos=WINGBOX_GEOM.vertical_stiffeners_chordwise_pos,
+            vertical_stiffeners_thickness=WINGBOX_GEOM.vertical_stiffeners_thickness,
+            tmax_dat=WINGBOX_GEOM.airfoil_tmax_dat,
+            tmax_c=WINGBOX_GEOM.airfoil_tmax_c,
         )
 
         for j in range(len(transverse_web_flows)):

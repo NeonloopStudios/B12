@@ -32,6 +32,11 @@ from wp51.section import (
     section_properties_at,
     stringer_count_at_eta,
 )
+from wp51.transverse_shear import (
+    VerticalComponent,
+    points_to_verticals,
+    transverse_shear_flow,
+)
 
 __all__ = [
     "BendingMomentTable",
@@ -43,6 +48,7 @@ __all__ = [
     "SectionNormalStress",
     "SpanwiseNormalStress",
     "StringerZone",
+    "VerticalComponent",
     "WP51Config",
     "WingPlanform",
     "WingboxOption",
@@ -52,7 +58,9 @@ __all__ = [
     "drop_off_stations_m",
     "load_config",
     "load_wp4_bending_table",
+    "points_to_verticals",
     "section_normal_stress",
     "section_properties_at",
     "stringer_count_at_eta",
+    "transverse_shear_flow",
 ]
