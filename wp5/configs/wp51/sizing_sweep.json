@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "constants": {
+    "k_shear": 5.35,
+    "k_skin": 4.0,
+    "column_fixity": 1.0,
+    "shear_peak_factor": 1.5,
+    "stringer_leg_ratio": 8.0,
+    "rib_thickness_m": 0.002
+  },
+  "zone_starts_m": [0.0, 4.4, 7.311],
+  "max_stringers_per_skin": 40,
+  "stations_per_zone": 21,
+  "web_thickness_m": { "start": 0.002, "stop": 0.020, "step": 0.0005 },
+  "concepts": [
+    {
+      "name": "concept_1",
+      "description": "No stringers, single cell (reference)",
+      "skin_thickness_m": { "start": 0.002, "stop": 0.040, "step": 0.0005 },
+      "stringer_leg_m": null,
+      "internal_web_xc": [],
+      "internal_web_thickness_m": null,
+      "option_stringer_limits": []
+    },
+    {
+      "name": "concept_2",
+      "description": "Stringers, single cell",
+      "skin_thickness_m": { "start": 0.002, "stop": 0.012, "step": 0.0005 },
+      "stringer_leg_m": { "start": 0.015, "stop": 0.070, "step": 0.001 },
+      "internal_web_xc": [],
+      "internal_web_thickness_m": null,
+      "option_stringer_limits": [10, 12, 15, 20, 30, 40]
+    },
+    {
+      "name": "concept_3",
+      "description": "Stringers, two internal webs fixed at 4 mm",
+      "skin_thickness_m": { "start": 0.002, "stop": 0.012, "step": 0.0005 },
+      "stringer_leg_m": { "start": 0.015, "stop": 0.070, "step": 0.001 },
+      "internal_web_xc": [0.35, 0.55],
+      "internal_web_thickness_m": 0.004,
+      "option_stringer_limits": []
+    },
+    {
+      "name": "concept_3_sized_webs",
+      "description": "Stringers, two internal webs with sized thickness",
+      "skin_thickness_m": { "start": 0.002, "stop": 0.012, "step": 0.0005 },
+      "stringer_leg_m": { "start": 0.015, "stop": 0.070, "step": 0.001 },
+      "internal_web_xc": [0.35, 0.55],
+      "internal_web_thickness_m": null,
+      "option_stringer_limits": [10, 15, 20]
+    }
+  ],
+  "sensitivity": {
+    "concept": "concept_2",
+    "rib_thickness_m": [0.001, 0.003, 0.004],
+    "stringer_leg_ratio": [6.0, 10.0, 12.0],
+    "column_fixity": [2.0, 4.0]
+  }
+}
