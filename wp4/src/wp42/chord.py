@@ -5,6 +5,11 @@
 
 from __future__ import annotations
 
+import sys
+from pathlib import Path
+_WP4_DIR = Path(__file__).resolve().parents[2]
+sys.path[:0] = [str(_WP4_DIR)]
+
 import math as m
 from configs.aircraft import WING
 

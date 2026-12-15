@@ -1,0 +1,7 @@
+case,option,peak_comp_root_mpa,peak_tens_root_mpa,peak_comp_outboard_fus_mpa,peak_comp_outboard_y_m,peak_tens_outboard_fus_mpa,peak_tens_outboard_y_m,peak_stringer_comp_outboard_mpa,peak_stringer_comp_outboard_y_m
+BC-1,option_1,444.19,519.12,395.63,1.505,462.37,1.505,0.00,1.505
+BC-1,option_2,399.80,468.90,348.94,1.505,409.29,1.505,343.29,1.505
+BC-1,option_3,317.74,372.36,278.47,1.505,326.36,1.505,273.97,1.505
+BC-2,option_1,217.53,186.13,196.20,1.505,167.88,1.505,0.00,1.505
+BC-2,option_2,196.48,167.53,173.67,1.505,148.07,1.505,166.51,1.505
+BC-2,option_3,156.03,133.14,138.48,1.505,118.17,1.505,132.77,1.505
