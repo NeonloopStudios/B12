@@ -8,14 +8,20 @@ other variables follow from the failure cases:
 
 * web thickness: web shear buckling and shear strength,
 * stringers per zone: skin buckling, compression and tension strength,
-* rib pitch: stringer column buckling.
+* rib positions: stringer column buckling.
+
+The column allowable is proportional to 1 / s^2. Thus a rib pitch
+s = C / sqrt(sigma), with sigma the stress at the inboard rib of the bay, gives
+the same column margin in all bays. The sweep uses the fewest bays in each zone.
+It then multiplies all pitches of the zone by one factor f <= 1, so that the last
+bay ends at the zone border. The column margin of the zone is 1 / f^2.
 
 A design passes a failure case if the applied stress at ultimate load is not more
 than the allowable stress. With D = pi^2 E / (12 (1 - nu^2)), the allowables are:
 
 1. web shear buckling:    tau_cr = k_s D (t / h)^2
 2. skin buckling:         sigma_cr = k_c D (t / b)^2
-3. stringer column:       sigma_cr = K pi^2 E a^2 / (24 s^2)
+3. stringer column:       sigma_cr = K pi^2 E I / (A s^2)
 4. compression strength:  F_cy
 5. tension strength:      F_ty
 6. web shear strength:    F_su
@@ -24,15 +30,18 @@ Assumptions:
 
 * k_s = 5.35 and k_c = 4 are the minima over all rib pitches: conservative. Thus
   the rib pitch affects only the stringer columns.
-* The stringers are equal-leg thin L-sections (leg a, thickness a / r). The
-  column bends about the weakest axis: I_min = a^3 t / 12, A = 2 a t.
+* The stringers are equal-leg L-sections (leg a, thickness t = a / r). The column
+  bends about the axis parallel to the skin, with I / A of the exact L-section.
+  The area is the exact A = (2 a - t) t: the corner counts once.
 * Local buckling (crippling) of the stringer legs is not checked.
 * The largest shear force and the largest torque of all load cases act together,
   and their web shear flows add: conservative.
 * Both skins have the same thickness and stringers. Both spars have the same
-  web thickness. The stringer count and the rib pitch are constant in each
-  spanwise zone. There is a rib at each zone border, and the engine must be at
-  a zone border. A rib at the fuselage side is not enforced.
+  web thickness. The stringer count is constant in each spanwise zone. There is
+  a rib at each zone border, and the engine must be at a zone border. A rib at
+  the fuselage side is not enforced.
+* The rib pitch is not more than a fixed limit. The limit sets the pitch near the
+  tip, where the stress goes to zero, and in designs without stringers.
 * The loads do not change with the structural mass.
 """
 
@@ -48,6 +57,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from wp51.config import InternalSpar, StringerZone, WingboxOption, WP51Config
+from wp51.margin_of_safety import column_buckling_stress
 from wp51.normal_stress import BendingMomentTable, section_normal_stress
 from wp51.section import (
     CrossSectionGeometry,
@@ -64,6 +74,8 @@ SUPPORTED_SCHEMA_VERSION: Final[int] = 1
 TORQUE_SCHEMA: Final[str] = "# schema: wp41.torque.v1"
 _Y_TOL_M: Final[float] = 1.0e-5
 _REL_TOL: Final[float] = 1.0e-9
+_RIB_TOL_M: Final[float] = 1.0e-9
+_BISECTION_STEPS: Final[int] = 40
 
 
 def _require_positive(name: str, value: float) -> None:
@@ -115,6 +127,7 @@ class SizingConstants:
         shear_peak_factor: Peak over average transverse shear stress [-].
         stringer_leg_ratio: Stringer leg length over thickness a / t [-].
         rib_thickness_m: Thickness of a solid rib [m].
+        rib_pitch_limit_m: Largest permitted rib pitch [m].
     """
 
     k_shear: float
@@ -123,6 +136,7 @@ class SizingConstants:
     shear_peak_factor: float
     stringer_leg_ratio: float
     rib_thickness_m: float
+    rib_pitch_limit_m: float
 
     def __post_init__(self) -> None:
         _require_positive("k_shear", self.k_shear)
@@ -131,6 +145,7 @@ class SizingConstants:
         _require_positive("shear_peak_factor", self.shear_peak_factor)
         _require_positive("stringer_leg_ratio", self.stringer_leg_ratio)
         _require_positive("rib_thickness_m", self.rib_thickness_m)
+        _require_positive("rib_pitch_limit_m", self.rib_pitch_limit_m)
 
 
 @dataclass(frozen=True)
@@ -470,7 +485,7 @@ class SizedDesign:
         webs: Web thicknesses.
         stringer_leg_m: Stringer leg length a [m], 0 without stringers.
         stringer_counts: Stringers per skin in each zone, root to tip.
-        bays: Rib bays in each zone, root to tip.
+        rib_y_m: Rib positions [m], root and tip included.
         mass: Mass breakdown.
     """
 
@@ -479,7 +494,7 @@ class SizedDesign:
     webs: WebThickness
     stringer_leg_m: float
     stringer_counts: tuple[int, ...]
-    bays: tuple[int, ...]
+    rib_y_m: tuple[float, ...]
     mass: MassBreakdown
 
 
@@ -496,33 +511,40 @@ class _Bending:
 
 
 def stringer_area(leg_m: float, leg_ratio: float) -> float:
-    """Area of a thin equal-leg L-stringer, A = 2 a t with t = a / r.
+    """Area of an equal-leg L-stringer, A = (2 a - t) t with t = a / r.
 
     Args:
         leg_m: Leg length a [m].
-        leg_ratio: Leg length over thickness r [-].
+        leg_ratio: Leg length over thickness r, > 1 [-].
 
     Returns:
         Cross-sectional area [m^2].
 
     Raises:
-        ValueError: If an input is not positive.
+        ValueError: If leg_m is not positive or leg_ratio is not more than 1.
     """
     _require_positive("leg_m", leg_m)
-    _require_positive("leg_ratio", leg_ratio)
-    return 2.0 * leg_m**2 / leg_ratio
+    if not leg_ratio > 1.0:
+        raise ValueError(f"leg_ratio must be > 1, got {leg_ratio}")
+    thickness = leg_m / leg_ratio
+    return (2.0 * leg_m - thickness) * thickness
 
 
 def max_rib_pitch(
-    stress_pa: float, leg_m: float, fixity: float, youngs_modulus_pa: float
+    stress_pa: float,
+    leg_m: float,
+    leg_ratio: float,
+    fixity: float,
+    youngs_modulus_pa: float,
 ) -> float:
-    """Largest rib pitch without column buckling, s = pi a sqrt(K E / (24 sigma)).
+    """Largest rib pitch without column buckling, s = pi sqrt(K E I / (A sigma)).
 
-    Euler column with I_min / A = a^2 / 24 of a thin equal-leg L-section.
+    Euler column. I is about the axis of the L-section parallel to the skin.
 
     Args:
         stress_pa: Compressive stress in the stringer, >= 0 [Pa].
         leg_m: Leg length a [m].
+        leg_ratio: Leg length over thickness r, > 1 [-].
         fixity: End-fixity coefficient K [-].
         youngs_modulus_pa: Young's modulus E [Pa].
 
@@ -533,13 +555,18 @@ def max_rib_pitch(
         ValueError: If stress_pa is negative or another input is not positive.
     """
     _require_positive("leg_m", leg_m)
+    _require_positive("leg_ratio", leg_ratio)
     _require_positive("fixity", fixity)
     _require_positive("youngs_modulus_pa", youngs_modulus_pa)
     if not stress_pa >= 0.0:
         raise ValueError(f"stress_pa must be >= 0, got {stress_pa}")
     if stress_pa == 0.0:
         return math.inf
-    return math.pi * leg_m * math.sqrt(fixity * youngs_modulus_pa / (24.0 * stress_pa))
+    # sigma_cr is proportional to 1 / s^2: scale from a column of 1 m.
+    unit_stress = column_buckling_stress(
+        fixity, youngs_modulus_pa, leg_m, leg_m / leg_ratio, 1.0
+    )
+    return math.sqrt(unit_stress / stress_pa)
 
 
 def torsion_web_flows(geometry: CrossSectionGeometry) -> FloatArray:
@@ -859,52 +886,118 @@ def _size_stringers(
     return tuple(counts), stress
 
 
+def _march_ribs(y_m: FloatArray, stress_pa: FloatArray, constant: float) -> list[float]:
+    """Ribs from y_m[0] to y_m[-1] with the pitch constant / sqrt(stress)."""
+    end = float(y_m[-1])
+    ribs = [float(y_m[0])]
+    while ribs[-1] < end:
+        stress = float(np.interp(ribs[-1], y_m, stress_pa))
+        rib = ribs[-1] + constant / math.sqrt(stress)
+        ribs.append(rib if rib < end - _RIB_TOL_M else end)
+    return ribs
+
+
+def rib_stations(
+    y_m: FloatArray, stress_pa: FloatArray, constant: float, pitch_limit_m: float
+) -> FloatArray:
+    """Rib positions in one zone, with the same column margin in all bays.
+
+    The pitch is s = f min(C / sqrt(stress), limit), with the stress at the
+    inboard rib of the bay. The bays are the fewest possible (f = 1). Then f is
+    the smallest factor with the same number of bays, found by bisection.
+
+    Args:
+        y_m: Stations of the zone, increasing, shape (K,) [m].
+        stress_pa: Compressive stringer stress at y_m, >= 0, shape (K,) [Pa].
+        constant: C, the largest pitch at a stress of 1 Pa [m Pa^0.5].
+        pitch_limit_m: Largest permitted pitch [m].
+
+    Returns:
+        Rib positions [m], both zone ends included.
+
+    Raises:
+        ValueError: If constant or pitch_limit_m is not positive, or a stress
+            is negative.
+    """
+    _require_positive("constant", constant)
+    _require_positive("pitch_limit_m", pitch_limit_m)
+    if not np.all(stress_pa >= 0.0):
+        raise ValueError(f"stress_pa must be >= 0, got {stress_pa}")
+    # Use the largest stress from each station to the zone end. Thus the stress
+    # at the inboard rib is the largest stress of the bay.
+    highest = np.maximum.accumulate(stress_pa[::-1])[::-1]
+    # At this stress the pitch is equal to the limit.
+    highest = np.maximum(highest, (constant / pitch_limit_m) ** 2)
+
+    n_ribs = len(_march_ribs(y_m, highest, constant))
+    low, high = 0.0, 1.0
+    for _ in range(_BISECTION_STEPS):
+        factor = 0.5 * (low + high)
+        if len(_march_ribs(y_m, highest, factor * constant)) <= n_ribs:
+            high = factor
+        else:
+            low = factor
+    return np.array(_march_ribs(y_m, highest, high * constant), dtype=np.float64)
+
+
 def _size_ribs(
     problem: SizingProblem, leg_m: float, stringer_stress_pa: FloatArray
-) -> tuple[int, ...]:
-    """Fewest equal rib bays per zone without stringer column buckling."""
-    mesh = problem.mesh
-    bays: list[int] = []
-    for zone, length in enumerate(np.diff(mesh.zone_edges_m)):
-        stress = float(stringer_stress_pa[mesh.zone == zone].max())
-        if stress == 0.0:
-            bays.append(1)
-            continue
-        pitch = max_rib_pitch(
-            stress,
+) -> tuple[float, ...]:
+    """Positions of the fewest ribs without stringer column buckling."""
+    mesh, constants = problem.mesh, problem.sizing.constants
+    constant = 1.0  # No stringers: the stress is zero and the limit sets the pitch.
+    if leg_m > 0.0:
+        constant = max_rib_pitch(
+            1.0,
             leg_m,
-            problem.sizing.constants.column_fixity,
+            constants.stringer_leg_ratio,
+            constants.column_fixity,
             problem.wingbox.material.youngs_modulus_pa,
         )
-        bays.append(max(1, math.ceil(float(length) / pitch - _REL_TOL)))
-    return tuple(bays)
+    ribs = [0.0]
+    for zone in range(mesh.zone_edges_m.size - 1):
+        rows = mesh.zone == zone
+        stations = rib_stations(
+            mesh.y_m[rows],
+            stringer_stress_pa[rows],
+            constant,
+            constants.rib_pitch_limit_m,
+        )
+        ribs += stations[1:].tolist()
+    return tuple(ribs)
 
 
-def rib_stations(mesh: SpanMesh, bays: tuple[int, ...]) -> FloatArray:
-    """Span position of every rib, root and tip included.
+def bays_per_zone(mesh: SpanMesh, rib_y_m: tuple[float, ...]) -> tuple[int, ...]:
+    """Count the rib bays in each zone.
 
     Args:
         mesh: Span mesh.
-        bays: Rib bays in each zone.
+        rib_y_m: Rib positions [m], with a rib at each zone border.
 
     Returns:
-        Rib positions [m], strictly increasing, shape (sum(bays) + 1,).
-
-    Raises:
-        ValueError: If the number of zones does not agree.
+        Number of bays in each zone, root to tip.
     """
-    edges = mesh.zone_edges_m
-    if len(bays) != edges.size - 1:
-        raise ValueError(f"need {edges.size - 1} zones, got bays {bays}")
-    parts = [
-        np.linspace(edges[i], edges[i + 1], count, endpoint=False, dtype=np.float64)
-        for i, count in enumerate(bays)
-    ]
-    return np.concatenate([*parts, edges[-1:]])
+    borders = np.searchsorted(np.array(rib_y_m), mesh.zone_edges_m)
+    return tuple(np.diff(borders).tolist())
+
+
+def _bay_stress_and_pitch(
+    mesh: SpanMesh, rib_y_m: tuple[float, ...], stress_pa: FloatArray
+) -> tuple[FloatArray, FloatArray]:
+    """Largest stress [Pa] and length [m] of each rib bay."""
+    largest: list[float] = []
+    for inboard, outboard in zip(rib_y_m[:-1], rib_y_m[1:], strict=True):
+        zone = int(np.searchsorted(mesh.zone_edges_m, inboard, side="right")) - 1
+        rows = mesh.zone == zone
+        y, stress = mesh.y_m[rows], stress_pa[rows]
+        at_ribs = np.interp([inboard, outboard], y, stress)
+        inside = stress[(y > inboard) & (y < outboard)]
+        largest.append(float(np.concatenate([at_ribs, inside]).max()))
+    return np.array(largest, dtype=np.float64), np.diff(np.array(rib_y_m))
 
 
 def design_mass(
-    problem: SizingProblem, option: WingboxOption, bays: tuple[int, ...]
+    problem: SizingProblem, option: WingboxOption, rib_y_m: tuple[float, ...]
 ) -> MassBreakdown:
     """Wingbox mass of both wings.
 
@@ -914,7 +1007,7 @@ def design_mass(
     Args:
         problem: Inputs of the sweep.
         option: Wingbox design.
-        bays: Rib bays in each zone.
+        rib_y_m: Rib positions [m], root and tip included.
 
     Returns:
         Mass breakdown [kg].
@@ -933,7 +1026,7 @@ def design_mass(
     counts = [zone.count_per_skin for zone in option.stringer_zones]
     stringer_volume = 2.0 * option.stringer_area_m2 * float(np.dot(counts, lengths))
 
-    ribs = rib_stations(problem.mesh, bays)
+    ribs = np.array(rib_y_m, dtype=np.float64)
     scale = 1.0 - (1.0 - plan.taper) * ribs / plan.half_span_m
     share = np.ones(ribs.size, dtype=np.float64)
     share[0] = 0.5
@@ -979,11 +1072,11 @@ def sweep_concept(
             if sized is None:
                 continue
             counts, stress = sized
-            bays = _size_ribs(problem, leg, stress)
+            ribs = _size_ribs(problem, leg, stress)
             option = design_option(problem, concept, t_skin, webs, leg, counts)
-            mass = design_mass(problem, option, bays)
+            mass = design_mass(problem, option, ribs)
             designs.append(
-                SizedDesign(concept, t_skin, webs, leg, counts, bays, mass)
+                SizedDesign(concept, t_skin, webs, leg, counts, ribs, mass)
             )
     return tuple(sorted(designs, key=lambda design: design.mass.total_kg))
 
@@ -1025,12 +1118,13 @@ def design_passes(problem: SizingProblem, design: SizedDesign) -> bool:
         True if no applied stress is more than its allowable stress.
 
     Raises:
-        ValueError: If the number of zones does not agree.
+        ValueError: If a zone border has no rib.
     """
     mesh = problem.mesh
-    lengths = np.diff(mesh.zone_edges_m)
-    if lengths.size != len(design.bays):
-        raise ValueError(f"need {lengths.size} zones, got bays {design.bays}")
+    if not set(mesh.zone_edges_m.tolist()) <= set(design.rib_y_m):
+        raise ValueError(
+            f"need a rib at each zone border {mesh.zone_edges_m}, got {design.rib_y_m}"
+        )
     option = design_option(
         problem,
         design.concept,
@@ -1041,16 +1135,22 @@ def design_passes(problem: SizingProblem, design: SizedDesign) -> bool:
     )
     rows = np.arange(mesh.y_m.size, dtype=np.int64)
     bending = _bending_response(problem, option, rows)
-    pitch = (lengths / np.array(design.bays, dtype=np.float64))[mesh.zone]
-    column_cr = (
-        problem.sizing.constants.column_fixity
-        * math.pi**2
-        * problem.wingbox.material.youngs_modulus_pa
-        * design.stringer_leg_m**2
-        / (24.0 * pitch**2)
-    )
+    columns_pass = True
+    if design.stringer_leg_m > 0.0:
+        constants = problem.sizing.constants
+        unit_stress = column_buckling_stress(
+            constants.column_fixity,
+            problem.wingbox.material.youngs_modulus_pa,
+            design.stringer_leg_m,
+            design.stringer_leg_m / constants.stringer_leg_ratio,
+            1.0,
+        )
+        stress, pitch = _bay_stress_and_pitch(
+            mesh, design.rib_y_m, bending.stringer_comp
+        )
+        columns_pass = _is_within(stress, unit_stress / pitch**2)
     return (
         _webs_pass(problem, option)
         and _bending_passes(problem, design.t_skin_m, bending)
-        and _is_within(bending.stringer_comp, column_cr)
+        and columns_pass
     )

@@ -40,13 +40,12 @@ from wp51.normal_stress import load_wp4_bending_table  # noqa: E402
 from wp51.sizing import (  # noqa: E402
     SizedDesign,
     SizingConcept,
-    SizingConstants,
     SizingProblem,
+    bays_per_zone,
     build_problem,
     design_passes,
     load_sizing_config,
     load_wp4_torque_table,
-    rib_stations,
     select_options,
     sweep_concept,
 )
@@ -114,7 +113,7 @@ def _load_problem(n_stations: int | None = None) -> SizingProblem:
     )
 
 
-def _design_row(design: SizedDesign, constants: SizingConstants) -> list[str]:
+def _design_row(design: SizedDesign, problem: SizingProblem) -> list[str]:
     """CSV row of one design, in DESIGN_COLUMNS order."""
     leg = design.stringer_leg_m
     lengths = (
@@ -122,7 +121,7 @@ def _design_row(design: SizedDesign, constants: SizingConstants) -> list[str]:
         design.webs.spar_m,
         design.webs.internal_m,
         leg,
-        leg / constants.stringer_leg_ratio,
+        leg / problem.sizing.constants.stringer_leg_ratio,
     )
     mass = design.mass
     masses = (
@@ -136,7 +135,7 @@ def _design_row(design: SizedDesign, constants: SizingConstants) -> list[str]:
         design.concept.name,
         *(f"{length * M_TO_MM:.3f}" for length in lengths),
         "/".join(str(count) for count in design.stringer_counts),
-        "/".join(str(count) for count in design.bays),
+        "/".join(str(n) for n in bays_per_zone(problem.mesh, design.rib_y_m)),
         *(f"{value:.2f}" for value in masses),
     ]
 
@@ -168,11 +167,10 @@ def _run_concept(
 ) -> tuple[SizedDesign, ...]:
     """Sweep one concept, write its tables and return its designs."""
     designs = sweep_concept(problem, concept)
-    constants = problem.sizing.constants
     _write_csv(
         OUT_DIR / f"designs_{concept.name}.csv",
         DESIGN_COLUMNS,
-        (_design_row(design, constants) for design in designs),
+        (_design_row(design, problem) for design in designs),
     )
     if not designs:
         logger.warning("%s: no design passes", concept.name)
@@ -184,12 +182,9 @@ def _run_concept(
     _write_csv(
         OUT_DIR / f"ribs_{concept.name}.csv",
         ("rib", "y_m"),
-        (
-            [index, f"{y:.4f}"]
-            for index, y in enumerate(rib_stations(problem.mesh, best.bays))
-        ),
+        ([index, f"{y:.4f}"] for index, y in enumerate(best.rib_y_m)),
     )
-    row = _design_row(best, constants)
+    row = _design_row(best, problem)
     logger.info("%s (%d pass): %s", concept.name, len(designs), ", ".join(row[1:]))
     return designs
 
@@ -202,18 +197,19 @@ def _write_options(
     for letter, design in zip(ascii_uppercase, options, strict=False):
         if not design_passes(fine, design):
             raise RuntimeError(f"option {letter} fails on the fine mesh")
-        ribs = rib_stations(problem.mesh, design.bays)
-        pitch = np.diff(problem.mesh.zone_edges_m) / np.array(design.bays)
+        ribs = np.array(design.rib_y_m, dtype=np.float64)
+        bays = bays_per_zone(problem.mesh, design.rib_y_m)
+        pitch_by_zone = np.split(np.diff(ribs) * M_TO_MM, np.cumsum(bays)[:-1])
         rows.append(
             [
                 letter,
-                *_design_row(design, problem.sizing.constants),
-                "/".join(f"{value * M_TO_MM:.0f}" for value in pitch),
+                *_design_row(design, problem),
+                "/".join(f"{p.min():.0f}-{p.max():.0f}" for p in pitch_by_zone),
                 str(ribs.size),
-                " ".join(f"{y:.3f}" for y in ribs),
+                " ".join(f"{y:.4f}" for y in ribs),
             ]
         )
-    columns = ("rib_pitch_by_zone_mm", "ribs_per_half_wing", "rib_positions_m")
+    columns = ("rib_pitch_range_by_zone_mm", "ribs_per_half_wing", "rib_positions_m")
     _write_csv(
         OUT_DIR / "design_options.csv", ("option", *DESIGN_COLUMNS, *columns), rows
     )
@@ -245,7 +241,7 @@ def _run_sensitivity(problem: SizingProblem) -> None:
             logger.warning("sensitivity %s = %s: no design passes", name, value)
             continue
         _warn_at_grid_edge(designs[0], sizing.max_stringers_per_skin)
-        rows.append([name, value, *_design_row(designs[0], constants)])
+        rows.append([name, value, *_design_row(designs[0], varied)])
         logger.info("sensitivity %s", ", ".join(rows[-1]))
     _write_csv(
         OUT_DIR / "sensitivity.csv", ("constant", "value", *DESIGN_COLUMNS), rows
@@ -264,7 +260,7 @@ def main() -> None:
     for concept in problem.sizing.concepts:
         designs = _run_concept(problem, fine, concept)
         if designs:
-            summary.append(_design_row(designs[0], problem.sizing.constants))
+            summary.append(_design_row(designs[0], problem))
         options += select_options(designs, concept.option_stringer_limits)
     _write_csv(OUT_DIR / "best_designs.csv", DESIGN_COLUMNS, summary)
     _write_options(problem, fine, options)

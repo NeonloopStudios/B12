@@ -6,7 +6,8 @@
     "column_fixity": 1.0,
     "shear_peak_factor": 1.5,
     "stringer_leg_ratio": 8.0,
-    "rib_thickness_m": 0.002
+    "rib_thickness_m": 0.002,
+    "rib_pitch_limit_m": 1.0
   },
   "zone_starts_m": [0.0, 4.4, 7.311],
   "max_stringers_per_skin": 40,

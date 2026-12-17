@@ -201,7 +201,13 @@ def bay_margins(
         constants.k_skin, e, nu, option.t_skin_bot_m, bot_width
     )
     unit_flows = np.array([torsion_web_flows(g) for g in geometry])
-    column_cr = column_buckling_stress(constants.column_fixity, e, leg, end - start)
+    column_cr = column_buckling_stress(
+        constants.column_fixity,
+        e,
+        leg,
+        leg / constants.stringer_leg_ratio,
+        end - start,
+    )
 
     margins = []
     for case, torque_case in zip(bending, torque, strict=True):

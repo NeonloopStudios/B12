@@ -94,30 +94,40 @@ def test_web_buckling_stress_two_webs_matches_hand_values() -> None:
     np.testing.assert_allclose(tau_cr, [[7.0e6, 175.0e6], [28.0e6, 700.0e6]])
 
 
-def test_column_buckling_stress_unit_values_returns_euler_stress() -> None:
-    """Euler column with I / A = leg^2 / 24 (Megson, thin equal-leg angle)."""
-    stress = column_buckling_stress(1.0, 24.0e9 / math.pi**2, 0.05, 0.5)
+def test_column_buckling_stress_l_section_matches_hand_value() -> None:
+    """Legs 50 mm, t = 5 mm: A = 475 mm^2, S = 6812.5 mm^3 from the skin side.
 
-    assert stress == pytest.approx(1.0e7)
+    I = (50 * 5^3 + 5 * (50^3 - 5^3)) / 3 - S^2 / A = 112502.7 mm^4, about the
+    axis parallel to the skin.
+    """
+    area = 475.0e-6
+    inertia = 112502.741e-12
+    expected = math.pi**2 * 72.4e9 * inertia / (0.5**2 * area)
+
+    stress = column_buckling_stress(1.0, 72.4e9, 0.05, 0.005, 0.5)
+
+    assert stress == pytest.approx(expected, rel=1.0e-6)
 
 
 def test_column_buckling_stress_clamped_is_four_times_pinned() -> None:
-    pinned = column_buckling_stress(1.0, 72.4e9, 0.04, 0.4)
-    clamped = column_buckling_stress(4.0, 72.4e9, 0.04, 0.4)
+    pinned = column_buckling_stress(1.0, 72.4e9, 0.04, 0.005, 0.4)
+    clamped = column_buckling_stress(4.0, 72.4e9, 0.04, 0.005, 0.4)
 
     assert clamped == pytest.approx(4.0 * pinned)
 
 
 def test_column_buckling_stress_at_max_rib_pitch_equals_applied_stress() -> None:
     """The sizing sweep and the margins must use the same column."""
-    pitch = max_rib_pitch(300.0e6, 0.04, 1.0, 72.4e9)
+    pitch = max_rib_pitch(300.0e6, 0.04, 8.0, 1.0, 72.4e9)
 
-    assert column_buckling_stress(1.0, 72.4e9, 0.04, pitch) == pytest.approx(300.0e6)
+    stress = column_buckling_stress(1.0, 72.4e9, 0.04, 0.005, pitch)
+
+    assert stress == pytest.approx(300.0e6)
 
 
-@pytest.mark.parametrize("index", range(4))
+@pytest.mark.parametrize("index", range(5))
 def test_column_buckling_stress_zero_input_raises(index: int) -> None:
-    inputs = [1.0, 72.4e9, 0.04, 0.4]
+    inputs = [1.0, 72.4e9, 0.04, 0.005, 0.4]
     inputs[index] = 0.0
 
     with pytest.raises(ValueError):

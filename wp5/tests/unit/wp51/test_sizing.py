@@ -38,6 +38,7 @@ from wp51.sizing import (
     SizingProblem,
     TorqueTable,
     WebThickness,
+    bays_per_zone,
     build_problem,
     design_mass,
     design_option,
@@ -96,7 +97,7 @@ STRINGERED = SizingConcept(
 )
 MULTI_CELL = replace(STRINGERED, name="multi_cell", internal_web_xc=(0.4,))
 SIZING = SizingConfig(
-    constants=SizingConstants(5.35, 4.0, 1.0, 1.5, 8.0, 0.002),
+    constants=SizingConstants(5.35, 4.0, 1.0, 1.5, 8.0, 0.002, 1.0),
     zone_starts_m=(0.0, 3.0),
     max_stringers_per_skin=30,
     stations_per_zone=6,
@@ -173,28 +174,35 @@ def test_grid_range_invalid_raises(start: float, stop: float, step: float) -> No
 
 
 def test_stringer_area_hand_value() -> None:
-    """a = 40 mm, t = 5 mm: A = 2 * 40 * 5 = 400 mm^2."""
-    assert stringer_area(0.040, 8.0) == pytest.approx(400.0e-6)
+    """a = 40 mm, t = 5 mm: A = 40 * 5 + 35 * 5 = 375 mm^2."""
+    assert stringer_area(0.040, 8.0) == pytest.approx(375.0e-6)
     with pytest.raises(ValueError, match="leg_m"):
         stringer_area(math.nan, 8.0)
+    with pytest.raises(ValueError, match="leg_ratio"):
+        stringer_area(0.040, 1.0)
 
 
 def test_max_rib_pitch_matches_euler_column() -> None:
-    """At the returned pitch, pi^2 E I / (A s^2) equals the stress."""
-    leg, thickness, stress = 0.04, 0.005, 250.0e6
-    inertia = leg**3 * thickness / 12.0
+    """At the returned pitch, pi^2 E I / (A s^2) equals the stress.
 
-    pitch = max_rib_pitch(stress, leg, 1.0, E_PA)
+    Legs 40 mm, t = 5 mm, about the axis parallel to the skin:
+    A = 375 mm^2, S = 4437.5 mm^3, I = (40 * 5^3 + 5 * (40^3 - 5^3)) / 3 - S^2 / A.
+    """
+    leg, ratio, stress = 0.04, 8.0, 250.0e6
+    area = 375.0e-6
+    inertia = ((5000.0 + 5.0 * 63875.0) / 3.0 - 4437.5**2 / 375.0) * 1.0e-12
 
-    euler = math.pi**2 * E_PA * inertia / (2.0 * leg * thickness * pitch**2)
+    pitch = max_rib_pitch(stress, leg, ratio, 1.0, E_PA)
+
+    euler = math.pi**2 * E_PA * inertia / (area * pitch**2)
     assert euler == pytest.approx(stress)
-    assert max_rib_pitch(stress, leg, 4.0, E_PA) == pytest.approx(2.0 * pitch)
+    assert max_rib_pitch(stress, leg, ratio, 4.0, E_PA) == pytest.approx(2.0 * pitch)
 
 
 def test_max_rib_pitch_edge_cases() -> None:
-    assert max_rib_pitch(0.0, 0.04, 1.0, E_PA) == math.inf
+    assert max_rib_pitch(0.0, 0.04, 8.0, 1.0, E_PA) == math.inf
     with pytest.raises(ValueError, match="stress_pa"):
-        max_rib_pitch(math.nan, 0.04, 1.0, E_PA)
+        max_rib_pitch(math.nan, 0.04, 8.0, 1.0, E_PA)
 
 
 def test_torsion_web_flows_single_cell_is_bredt() -> None:
@@ -338,25 +346,76 @@ def test_size_webs_no_gauge_passes_returns_none() -> None:
     assert size_webs(replace(problem, sizing=thin), STRINGERED, 0.005) is None
 
 
-def test_rib_stations_hand_value() -> None:
-    mesh = _problem().mesh
+def test_rib_stations_column_limited_matches_closed_form() -> None:
+    """With stress = C^2 / (1 + y)^2 the pitch is f (1 + y).
 
-    ribs = rib_stations(mesh, (3, 2))
+    Thus 1 + y grows by the factor 1 + f in each bay. From y = 0 to 6 m, f = 1
+    gives ribs at 0, 1, 3, 7 m: three bays. Then 1 + f = 7^(1/3). The margin
+    C^2 / (stress s^2) is 1 / f^2 in all bays.
+    """
+    y = np.linspace(0.0, 6.0, 6001, dtype=np.float64)
+    constant = 5.0e3
+    stress = (constant / (1.0 + y)) ** 2
+
+    ribs = rib_stations(y, stress, constant, 100.0)
 
     assert ribs.dtype == np.float64
-    np.testing.assert_allclose(ribs, [0.0, 1.0, 2.0, 3.0, 6.5, 10.0])
-    with pytest.raises(ValueError, match="zones"):
-        rib_stations(mesh, (1, 2, 1))
+    growth = 7.0 ** (1.0 / 3.0)
+    np.testing.assert_allclose(ribs, growth ** np.arange(4) - 1.0, atol=1.0e-5)
+    margin = (constant / np.diff(ribs)) ** 2 / (constant / (1.0 + ribs[:-1])) ** 2
+    np.testing.assert_allclose(margin, 1.0 / (growth - 1.0) ** 2, rtol=1.0e-5)
+
+
+def test_rib_stations_zero_stress_uses_pitch_limit() -> None:
+    """2.5 m with a limit of 1 m: three equal bays."""
+    y = np.linspace(1.0, 3.5, 6, dtype=np.float64)
+
+    ribs = rib_stations(y, np.zeros(6, dtype=np.float64), 5.0e3, 1.0)
+
+    np.testing.assert_allclose(ribs, 1.0 + np.arange(4) * 2.5 / 3.0)
+
+
+def test_rib_stations_stress_peak_outboard_limits_all_inboard_bays() -> None:
+    """The peak of C^2 at the outboard end gives a pitch of 1 m everywhere."""
+    y = np.linspace(0.0, 3.0, 4, dtype=np.float64)
+    stress = 25.0e6 * np.array([0.1, 0.1, 0.1, 1.0])
+
+    ribs = rib_stations(y, stress, 5.0e3, 100.0)
+
+    np.testing.assert_allclose(ribs, [0.0, 1.0, 2.0, 3.0])
+
+
+@pytest.mark.parametrize(
+    ("stress", "constant", "limit", "message"),
+    [
+        (math.nan, 1.0, 1.0, "stress_pa"),
+        (-1.0, 1.0, 1.0, "stress_pa"),
+        (1.0, 0.0, 1.0, "constant"),
+        (1.0, 1.0, math.nan, "pitch_limit_m"),
+    ],
+)
+def test_rib_stations_invalid_input_raises(
+    stress: float, constant: float, limit: float, message: str
+) -> None:
+    with pytest.raises(ValueError, match=message):
+        rib_stations(np.array([0.0, 1.0]), np.array([1.0, stress]), constant, limit)
+
+
+def test_bays_per_zone_hand_value() -> None:
+    """Zones 0 to 3 m and 3 to 10 m."""
+    ribs = (0.0, 1.0, 2.0, 3.0, 6.5, 10.0)
+
+    assert bays_per_zone(_problem().mesh, ribs) == (3, 2)
 
 
 def test_design_mass_hand_value() -> None:
-    """Skins 5 mm, spars 6 mm, 400 mm^2 stringers: 4 to y = 3 m, then 2."""
+    """Skins 5 mm, spars 6 mm, 375 mm^2 stringers: 4 to y = 3 m, then 2."""
     problem = _problem()
     option = design_option(
         problem, STRINGERED, 0.005, WebThickness(0.006, 0.0), 0.04, (4, 2)
     )
 
-    mass = design_mass(problem, option, (1, 1))
+    mass = design_mass(problem, option, (0.0, 3.0, 10.0))
 
     both, mean_chord = 2.0 * 2780.0, 2.25
     bottom = math.hypot(0.5, 0.02)
@@ -365,7 +424,7 @@ def test_design_mass_hand_value() -> None:
     shares = np.array([0.5, 1.0, 1.0])
     assert mass.skins_kg == pytest.approx(skins)
     assert mass.webs_kg == pytest.approx(both * 0.006 * 0.18 * mean_chord * 10.0)
-    assert mass.stringers_kg == pytest.approx(both * 400e-6 * 2 * (4 * 3 + 2 * 7))
+    assert mass.stringers_kg == pytest.approx(both * 375e-6 * 2 * (4 * 3 + 2 * 7))
     assert mass.ribs_kg == pytest.approx(both * 0.002 * 0.045 * shares @ chords**2)
     assert mass.total_kg == pytest.approx(
         mass.skins_kg + mass.webs_kg + mass.stringers_kg + mass.ribs_kg
@@ -391,22 +450,35 @@ def test_sweep_designs_pass_all_cases_and_are_sorted(
         assert design.stringer_counts[0] >= design.stringer_counts[1]
 
 
-def test_sweep_stringers_and_ribs_are_minimal(
-    designs: tuple[SizedDesign, ...],
-) -> None:
-    """One stringer less outboard, or one bay less in a zone, fails."""
-    problem, best = _problem(), designs[0]
+def test_sweep_stringers_are_minimal(designs: tuple[SizedDesign, ...]) -> None:
+    """One stringer less outboard fails."""
+    best = designs[0]
     inner, outer = best.stringer_counts
 
     assert outer > 0
     fewer = replace(best, stringer_counts=(inner, outer - 1))
-    assert not design_passes(problem, fewer)
-    assert any(count > 1 for count in best.bays)
-    for zone, count in enumerate(best.bays):
-        if count > 1:
-            bays = list(best.bays)
-            bays[zone] -= 1
-            assert not design_passes(problem, replace(best, bays=tuple(bays)))
+    assert not design_passes(_problem(), fewer)
+
+
+def test_sweep_ribs_respect_pitch_limit_and_zone_borders(
+    designs: tuple[SizedDesign, ...],
+) -> None:
+    for design in designs:
+        ribs = np.array(design.rib_y_m)
+
+        assert np.all(np.diff(ribs) > 0.0)
+        assert np.diff(ribs).max() <= 1.0 + 1.0e-9
+        assert {0.0, 3.0, 10.0} <= set(design.rib_y_m)
+
+
+def test_design_passes_wider_root_bay_fails(
+    designs: tuple[SizedDesign, ...],
+) -> None:
+    """Without all ribs between the zone borders, the root columns buckle."""
+    best = designs[0]
+
+    assert len(best.rib_y_m) > 3
+    assert not design_passes(_problem(), replace(best, rib_y_m=(0.0, 3.0, 10.0)))
 
 
 def test_sweep_design_passes_with_normal_stress_module(
@@ -434,11 +506,11 @@ def test_sweep_design_passes_with_normal_stress_module(
         assert stress.max_compression_pa.max() <= 400.0e6
 
 
-def test_design_passes_wrong_zone_count_raises(
+def test_design_passes_no_rib_at_zone_border_raises(
     designs: tuple[SizedDesign, ...],
 ) -> None:
-    with pytest.raises(ValueError, match="zones"):
-        design_passes(_problem(), replace(designs[0], bays=(1, 2, 1)))
+    with pytest.raises(ValueError, match="zone border"):
+        design_passes(_problem(), replace(designs[0], rib_y_m=(0.0, 5.0, 10.0)))
 
 
 def test_select_options_lightest_within_each_limit(

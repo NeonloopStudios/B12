@@ -15,19 +15,19 @@ Assumptions:
   conditions. Thus one load cannot relieve the other: conservative.
 * Skins: simply supported edges, k_c for long panels. The widest panel between
   supports carries the largest compressive stress of the skin.
-* Stringers: equal-leg thin L-section. It bends about its weakest axis between
-  two ribs. The skin does not support it. The legs do not buckle locally.
+* Stringers: equal-leg L-section, pinned at the ribs (K = 1). It bends about the
+  axis parallel to the skin, because the skin prevents the other directions.
+  The legs do not buckle locally.
 * Strength: the material fails at its yield stress.
 """
 
 from __future__ import annotations
 
-import math
-
 import numpy as np
 from numpy.typing import NDArray
 
 from wp51.spar_buckling import critical_buckling_stress
+from wp51.stringer import euler_critical_stress, l_stringer_properties
 
 
 def margin_of_safety(
@@ -112,26 +112,32 @@ def web_buckling_stress(
     )
 
 
-def column_buckling_stress(k: float, e: float, leg: float, length: float) -> float:
+def column_buckling_stress(
+    k: float, e: float, leg: float, thickness: float, length: float
+) -> float:
     """Critical column buckling stress of an L-stringer between two ribs.
 
-    Euler column, sigma_cr = K pi^2 E I / (L^2 A). A thin equal-leg L-section
-    has I = leg^3 t / 12 about its weakest axis, and A = 2 leg t.
+    Euler column, sigma_cr = K pi^2 E I / (L^2 A). I is about the centroidal
+    axis parallel to the skin. Both legs have the same length.
 
     Args:
         k: End-fixity coefficient K [-]: 1 = pinned, 4 = clamped.
         e: Young's modulus [Pa].
         leg: Stringer leg length [m].
+        thickness: Stringer leg thickness [m].
         length: Bay length, rib to rib [m].
 
     Returns:
         Critical stress [Pa].
 
     Raises:
-        ValueError: If an input is not positive.
+        ValueError: If an input is not positive, or if the thickness is not less
+            than the leg length.
     """
-    if not min(k, e, leg, length) > 0.0:
+    if not (min(k, e, thickness, length) > 0.0 and leg > thickness):
         raise ValueError(
-            f"inputs must be > 0, got k {k}, e {e}, leg {leg}, length {length}"
+            "inputs must be > 0 and leg > thickness, got "
+            f"k {k}, e {e}, leg {leg}, thickness {thickness}, length {length}"
         )
-    return k * math.pi**2 * e * leg**2 / (24.0 * length**2)
+    area, _, inertia = l_stringer_properties(leg, leg, thickness)
+    return float(euler_critical_stress(e, inertia, area, length, k))
