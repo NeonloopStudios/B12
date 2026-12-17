@@ -11,8 +11,8 @@ sys.path[:0] = [str(_WP5_DIR), str(_WP5_DIR / "src")]
 from wp51.stringer import l_stringer_properties
 from wp51.stringer import euler_critical_stress
 
-E = 73.1e9                               # [Pa], from materials.py later (AL2024-T81)
-K = 1.0                                    # pinned-pinned
+E = 72.4e9                               # [Pa], from materials.py later (AL2024-T81)
+K = 1.0                                  # pinned-pinned
 
 rib_y = np.array([1,2,3])   # rib positions [m] here, to be filled in from the wingbox geometry
 t = 0.001
