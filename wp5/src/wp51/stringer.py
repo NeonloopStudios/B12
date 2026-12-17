@@ -45,12 +45,11 @@ def l_stringer_properties(a, b, t):
     I = (I_f + A_f * (z_f - z_c) ** 2) + (I_w + A_w * (z_w - z_c) ** 2)
     return A, z_c, I
 
-
 def euler_critical_stress(E, I, A, L, K=1.0):
     return K * np.pi**2 * E * I / ( L**2 * A)
 
 
 
-def t_required(E, I, L, sigma_cr, K=1.0, r = 10):
+def t_required(E, L, sigma_cr, K=1.0, r=10):
 
-    return np.sqrt(K * np.pi**2 * E * I / (L**2 * (2*r-1) * sigma_cr))
+    return  L / (np.pi * K) *(2 * r - 1) * np.sqrt(12 * sigma_cr / (E * (5 * r**4 - 10 * r**3 + 11 * r**2 - 6 * r + 1)))

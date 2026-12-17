@@ -10,11 +10,12 @@ sys.path[:0] = [str(_WP5_DIR), str(_WP5_DIR / "src")]
 
 from wp51.stringer import l_stringer_properties
 from wp51.stringer import euler_critical_stress
+from wp51.stringer import t_required
 
-E = 73.1e9                               # [Pa], from materials.py later (AL2024-T81)
-K = 1.0                                    # pinned-pinned
+E = 72.4e9                               # [Pa], from materials.py later (AL2024-T81)
+K = 1.0                                  # pinned-pinned
 
-rib_y = np.array([1,2,3])   # rib positions [m] here, to be filled in from the wingbox geometry
+rib_y = np.array([1,2,3,4,5,6,8])   # rib positions [m] here, to be filled in from the wingbox geometry
 t = 0.001
 a = np.full(len(rib_y) - 1, 10 * t)         # flange width per bay [m]
 b = np.full(len(rib_y) - 1, 10 * t)         # height per bay [m]
@@ -30,6 +31,10 @@ A, Z_c, I = l_stringer_properties(a, b, t)   # vectorised: one value per bay
 sigma_cr = euler_critical_stress(E, I, A, L, K)   # [Pa], one per bay
 
 print(sigma_cr / 1e6, "MPa")  # print in MPa
+
+sigma_target = 150e6
+t_req = t_required(E, L, sigma_target, K, r=10)   # [m], one per bay
+print(t_req * 1e3, "mm")  # print in mm
 
 fractions = np.array([0.0, 0.5, 0.9])                          # 0 %, 50 %, 90 % of each bay
 y_pts = rib_y[:-1, None] + fractions[None, :] * L[:, None]     # shape (n_bays, 3)
