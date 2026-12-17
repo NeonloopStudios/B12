@@ -1,13 +1,20 @@
+from __future__ import annotations
+
 import numpy as np
+from numpy.typing import NDArray
 import sys
 from pathlib import Path
+
+_FloatOrArray = float | NDArray[np.float64]
 
 _WP4_DIR = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(_WP4_DIR), str(_WP4_DIR / "src")]
 
 r = 10 #= a/t
 
-def l_stringer_properties(a, b, t):
+def l_stringer_properties(
+    a: _FloatOrArray, b: _FloatOrArray, t: _FloatOrArray
+) -> tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]]:
     """Area, centroid height and second moment of area of an L-stringer.
 
     I is taken about the centroidal axis parallel to the skin
@@ -25,18 +32,20 @@ def l_stringer_properties(a, b, t):
     z_c : centroid height above the skin-side face [m]
     I   : second moment of area about the centroidal axis [m^4]
     """
-    a, b, t = np.asarray(a), np.asarray(b), np.asarray(t)
+    a_arr = np.asarray(a, dtype=np.float64)
+    b_arr = np.asarray(b, dtype=np.float64)
+    t_arr = np.asarray(t, dtype=np.float64)
 
     # Rectangle 1: flange
-    A_f = a * t
-    z_f = t / 2
-    I_f = a * t**3 / 12
+    A_f = a_arr * t_arr
+    z_f = t_arr / 2
+    I_f = a_arr * t_arr**3 / 12
 
     # Rectangle 2: web (above the flange)
-    h_w = b - t
-    A_w = t * h_w
-    z_w = t + h_w / 2
-    I_w = t * h_w**3 / 12
+    h_w = b_arr - t_arr
+    A_w = t_arr * h_w
+    z_w = t_arr + h_w / 2
+    I_w = t_arr * h_w**3 / 12
 
     A = A_f + A_w
     z_c = (A_f * z_f + A_w * z_w) / A
@@ -45,11 +54,29 @@ def l_stringer_properties(a, b, t):
     I = (I_f + A_f * (z_f - z_c) ** 2) + (I_w + A_w * (z_w - z_c) ** 2)
     return A, z_c, I
 
-def euler_critical_stress(E, I, A, L, K=1.0):
-    return K * np.pi**2 * E * I / ( L**2 * A)
+def euler_critical_stress(
+    E: float,
+    I: _FloatOrArray,
+    A: _FloatOrArray,
+    L: _FloatOrArray,
+    K: float = 1.0,
+) -> NDArray[np.float64]:
+    return np.asarray(K * np.pi**2 * E * I / (L**2 * A), dtype=np.float64)
 
 
 
-def t_required(E, L, sigma_cr, K=1.0, r=10):
+def t_required(
+    E: float,
+    L: _FloatOrArray,
+    sigma_cr: _FloatOrArray,
+    K: float = 1.0,
+    r: float = 10.0,
+) -> NDArray[np.float64]:
 
-    return  L / (np.pi * K) *(2 * r - 1) * np.sqrt(12 * sigma_cr / (E * (5 * r**4 - 10 * r**3 + 11 * r**2 - 6 * r + 1)))
+    return np.asarray(
+        L
+        / (np.pi * np.sqrt(K))
+        * (2 * r - 1)
+        * np.sqrt(12 * sigma_cr / (E * (5 * r**4 - 10 * r**3 + 11 * r**2 - 6 * r + 1))),
+        dtype=np.float64,
+    )

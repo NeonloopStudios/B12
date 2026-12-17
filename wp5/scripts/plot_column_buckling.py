@@ -16,10 +16,10 @@ E = 72.4e9                               # [Pa], from materials.py later (AL2024
 K = 1.0                                  # pinned-pinned
 
 rib_y = np.array([1,2,3,4,5,6,8])   # rib positions [m] here, to be filled in from the wingbox geometry
-t = 0.001
-a = np.full(len(rib_y) - 1, 10 * t)         # flange width per bay [m]
-b = np.full(len(rib_y) - 1, 10 * t)         # height per bay [m]
-t = np.full(len(rib_y) - 1, t)         # thickness per bay [m]
+t_val = 0.001
+a = np.full(len(rib_y) - 1, 10 * t_val, dtype=np.float64)         # flange width per bay [m]
+b = np.full(len(rib_y) - 1, 10 * t_val, dtype=np.float64)         # height per bay [m]
+t = np.full(len(rib_y) - 1, t_val, dtype=np.float64)         # thickness per bay [m]
 # ----------------------------------------------------------------------------
 
 n_bays = len(rib_y) - 1
