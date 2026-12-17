@@ -97,7 +97,7 @@ STRINGERED = SizingConcept(
 )
 MULTI_CELL = replace(STRINGERED, name="multi_cell", internal_web_xc=(0.4,))
 SIZING = SizingConfig(
-    constants=SizingConstants(5.35, 4.0, 1.0, 1.5, 8.0, 0.002, 1.0),
+    constants=SizingConstants(5.35, 4.0, 1.0, 1.5, 8.0, 0.002),
     zone_starts_m=(0.0, 3.0),
     max_stringers_per_skin=30,
     stations_per_zone=6,
@@ -357,7 +357,7 @@ def test_rib_stations_column_limited_matches_closed_form() -> None:
     constant = 5.0e3
     stress = (constant / (1.0 + y)) ** 2
 
-    ribs = rib_stations(y, stress, constant, 100.0)
+    ribs = rib_stations(y, stress, constant)
 
     assert ribs.dtype == np.float64
     growth = 7.0 ** (1.0 / 3.0)
@@ -366,13 +366,28 @@ def test_rib_stations_column_limited_matches_closed_form() -> None:
     np.testing.assert_allclose(margin, 1.0 / (growth - 1.0) ** 2, rtol=1.0e-5)
 
 
-def test_rib_stations_zero_stress_uses_pitch_limit() -> None:
-    """2.5 m with a limit of 1 m: three equal bays."""
+def test_rib_stations_zero_stress_has_ribs_only_at_zone_ends() -> None:
     y = np.linspace(1.0, 3.5, 6, dtype=np.float64)
 
-    ribs = rib_stations(y, np.zeros(6, dtype=np.float64), 5.0e3, 1.0)
+    ribs = rib_stations(y, np.zeros(6, dtype=np.float64), 5.0e3)
 
-    np.testing.assert_allclose(ribs, 1.0 + np.arange(4) * 2.5 / 3.0)
+    np.testing.assert_allclose(ribs, [1.0, 3.5])
+
+
+def test_rib_stations_stress_goes_to_zero_at_tip_ends_at_tip() -> None:
+    """The stress falls from C^2 at y = 0 to zero at y = 1.5 m: two bays.
+
+    The first pitch is f. The second is f / sqrt(1 - f / 1.5), up to y = 1.5 m.
+    """
+    y = np.array([0.0, 1.5], dtype=np.float64)
+    constant = 5.0e3
+
+    ribs = rib_stations(y, np.array([constant**2, 0.0]), constant)
+
+    assert ribs.shape == (3,)
+    assert ribs[-1] == 1.5
+    factor = ribs[1]
+    assert factor / math.sqrt(1.0 - factor / 1.5) == pytest.approx(1.5 - factor)
 
 
 def test_rib_stations_stress_peak_outboard_limits_all_inboard_bays() -> None:
@@ -380,25 +395,25 @@ def test_rib_stations_stress_peak_outboard_limits_all_inboard_bays() -> None:
     y = np.linspace(0.0, 3.0, 4, dtype=np.float64)
     stress = 25.0e6 * np.array([0.1, 0.1, 0.1, 1.0])
 
-    ribs = rib_stations(y, stress, 5.0e3, 100.0)
+    ribs = rib_stations(y, stress, 5.0e3)
 
     np.testing.assert_allclose(ribs, [0.0, 1.0, 2.0, 3.0])
 
 
 @pytest.mark.parametrize(
-    ("stress", "constant", "limit", "message"),
+    ("stress", "constant", "message"),
     [
-        (math.nan, 1.0, 1.0, "stress_pa"),
-        (-1.0, 1.0, 1.0, "stress_pa"),
-        (1.0, 0.0, 1.0, "constant"),
-        (1.0, 1.0, math.nan, "pitch_limit_m"),
+        (math.nan, 1.0, "stress_pa"),
+        (-1.0, 1.0, "stress_pa"),
+        (1.0, 0.0, "constant"),
+        (1.0, math.nan, "constant"),
     ],
 )
 def test_rib_stations_invalid_input_raises(
-    stress: float, constant: float, limit: float, message: str
+    stress: float, constant: float, message: str
 ) -> None:
     with pytest.raises(ValueError, match=message):
-        rib_stations(np.array([0.0, 1.0]), np.array([1.0, stress]), constant, limit)
+        rib_stations(np.array([0.0, 1.0]), np.array([1.0, stress]), constant)
 
 
 def test_bays_per_zone_hand_value() -> None:
@@ -460,14 +475,11 @@ def test_sweep_stringers_are_minimal(designs: tuple[SizedDesign, ...]) -> None:
     assert not design_passes(_problem(), fewer)
 
 
-def test_sweep_ribs_respect_pitch_limit_and_zone_borders(
+def test_sweep_ribs_increase_and_include_zone_borders(
     designs: tuple[SizedDesign, ...],
 ) -> None:
     for design in designs:
-        ribs = np.array(design.rib_y_m)
-
-        assert np.all(np.diff(ribs) > 0.0)
-        assert np.diff(ribs).max() <= 1.0 + 1.0e-9
+        assert np.all(np.diff(design.rib_y_m) > 0.0)
         assert {0.0, 3.0, 10.0} <= set(design.rib_y_m)
 
 

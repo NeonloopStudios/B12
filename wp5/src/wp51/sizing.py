@@ -40,8 +40,9 @@ Assumptions:
   web thickness. The stringer count is constant in each spanwise zone. There is
   a rib at each zone border, and the engine must be at a zone border. A rib at
   the fuselage side is not enforced.
-* The rib pitch is not more than a fixed limit. The limit sets the pitch near the
-  tip, where the stress goes to zero, and in designs without stringers.
+* Only column buckling sets the rib pitch. Ribs for local loads or for the shape
+  of the box are not included. A design without stringers has ribs only at the
+  zone borders.
 * The loads do not change with the structural mass.
 """
 
@@ -127,7 +128,6 @@ class SizingConstants:
         shear_peak_factor: Peak over average transverse shear stress [-].
         stringer_leg_ratio: Stringer leg length over thickness a / t [-].
         rib_thickness_m: Thickness of a solid rib [m].
-        rib_pitch_limit_m: Largest permitted rib pitch [m].
     """
 
     k_shear: float
@@ -136,7 +136,6 @@ class SizingConstants:
     shear_peak_factor: float
     stringer_leg_ratio: float
     rib_thickness_m: float
-    rib_pitch_limit_m: float
 
     def __post_init__(self) -> None:
         _require_positive("k_shear", self.k_shear)
@@ -145,7 +144,6 @@ class SizingConstants:
         _require_positive("shear_peak_factor", self.shear_peak_factor)
         _require_positive("stringer_leg_ratio", self.stringer_leg_ratio)
         _require_positive("rib_thickness_m", self.rib_thickness_m)
-        _require_positive("rib_pitch_limit_m", self.rib_pitch_limit_m)
 
 
 @dataclass(frozen=True)
@@ -892,42 +890,36 @@ def _march_ribs(y_m: FloatArray, stress_pa: FloatArray, constant: float) -> list
     ribs = [float(y_m[0])]
     while ribs[-1] < end:
         stress = float(np.interp(ribs[-1], y_m, stress_pa))
-        rib = ribs[-1] + constant / math.sqrt(stress)
+        rib = ribs[-1] + constant / math.sqrt(stress) if stress > 0.0 else end
         ribs.append(rib if rib < end - _RIB_TOL_M else end)
     return ribs
 
 
-def rib_stations(
-    y_m: FloatArray, stress_pa: FloatArray, constant: float, pitch_limit_m: float
-) -> FloatArray:
+def rib_stations(y_m: FloatArray, stress_pa: FloatArray, constant: float) -> FloatArray:
     """Rib positions in one zone, with the same column margin in all bays.
 
-    The pitch is s = f min(C / sqrt(stress), limit), with the stress at the
-    inboard rib of the bay. The bays are the fewest possible (f = 1). Then f is
-    the smallest factor with the same number of bays, found by bisection.
+    The pitch is s = f C / sqrt(stress), with the stress at the inboard rib of
+    the bay. The bays are the fewest possible (f = 1). Then f is the smallest
+    factor with the same number of bays, found by bisection. Zero stress at a
+    rib gives one bay up to the zone end.
 
     Args:
         y_m: Stations of the zone, increasing, shape (K,) [m].
         stress_pa: Compressive stringer stress at y_m, >= 0, shape (K,) [Pa].
         constant: C, the largest pitch at a stress of 1 Pa [m Pa^0.5].
-        pitch_limit_m: Largest permitted pitch [m].
 
     Returns:
         Rib positions [m], both zone ends included.
 
     Raises:
-        ValueError: If constant or pitch_limit_m is not positive, or a stress
-            is negative.
+        ValueError: If constant is not positive or a stress is negative.
     """
     _require_positive("constant", constant)
-    _require_positive("pitch_limit_m", pitch_limit_m)
     if not np.all(stress_pa >= 0.0):
         raise ValueError(f"stress_pa must be >= 0, got {stress_pa}")
     # Use the largest stress from each station to the zone end. Thus the stress
     # at the inboard rib is the largest stress of the bay.
     highest = np.maximum.accumulate(stress_pa[::-1])[::-1]
-    # At this stress the pitch is equal to the limit.
-    highest = np.maximum(highest, (constant / pitch_limit_m) ** 2)
 
     n_ribs = len(_march_ribs(y_m, highest, constant))
     low, high = 0.0, 1.0
@@ -945,7 +937,7 @@ def _size_ribs(
 ) -> tuple[float, ...]:
     """Positions of the fewest ribs without stringer column buckling."""
     mesh, constants = problem.mesh, problem.sizing.constants
-    constant = 1.0  # No stringers: the stress is zero and the limit sets the pitch.
+    constant = 1.0  # Not used without stringers, because the stress is zero.
     if leg_m > 0.0:
         constant = max_rib_pitch(
             1.0,
@@ -957,12 +949,7 @@ def _size_ribs(
     ribs = [0.0]
     for zone in range(mesh.zone_edges_m.size - 1):
         rows = mesh.zone == zone
-        stations = rib_stations(
-            mesh.y_m[rows],
-            stringer_stress_pa[rows],
-            constant,
-            constants.rib_pitch_limit_m,
-        )
+        stations = rib_stations(mesh.y_m[rows], stringer_stress_pa[rows], constant)
         ribs += stations[1:].tolist()
     return tuple(ribs)
 
